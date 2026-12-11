@@ -10,3 +10,6 @@ Synthetic fixture: 1 scan exported, CSV header + 2026-11-12 15:12:51.0001 + Proc
 stdout line 1 format unchanged; omitted_detail is a new stderr line only.
 De-identified GitHub copy: internal database filename, example paths and a system name in GUI text removed (0 hits re-grepped); table-name byte signatures retained as required. cargo test --locked --offline 16/16 on the de-identified copy.
 GitHub edition (English): README.md added (English translation of the 0.19 README), LICENSE-MIT + LICENSE-APACHE added, Cargo.toml license = "MIT OR Apache-2.0". cargo test --locked --offline 16/16 on this copy.
+
+POS2000 0.20 / Cargo 0.20.0
+Version bump only: MSVC build via GitHub Actions (windows-latest, x86_64-pc-windows-msvc) replaces the MinGW cross-compile; no code/logic change from 0.19; CSV columns and calculations unchanged. cargo test --locked --offline 16/16; --version displays 0.20.

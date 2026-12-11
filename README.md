@@ -1,4 +1,4 @@
-# POS2000 FDB Backup Statistics Exporter 0.19 (Rust)
+# POS2000 FDB Backup Statistics Exporter 0.20 (Rust)
 
 A narrow, read-only exporter for POS2000 Firebird backups. It parses a
 completed, unchanging backup file directly — no Firebird service, account,
@@ -134,6 +134,14 @@ hardware.
   visibility is still not rebuilt, only ProcessID 3 is exported, and
   units are still unconfirmed. Re-verify with a separate sample before
   changing the POS2000 version.
+
+## What changed in 0.20 (CSV columns and calculations unchanged)
+
+- MSVC build via GitHub Actions (`windows-latest`, target
+  `x86_64-pc-windows-msvc`): the Windows exe is now built with the MSVC
+  toolchain instead of a MinGW cross-compile.
+- No code or logic change from 0.19. CSV columns and calculations are
+  unchanged.
 
 De-identification (GitHub edition, 2026-12-11): the internal database
 filename was replaced with the generic example `Backup`, example paths
