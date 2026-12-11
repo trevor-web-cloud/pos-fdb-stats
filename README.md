@@ -108,8 +108,8 @@ German `Backup_Dickenstatistik.csv` / `Backup_Dickenprofil.html`.
 
 This package is source code only. It contains no production database or
 customer production data. The Windows build is complete; the native
-window has not yet been walked through item by item on real Windows
-hardware.
+window, a blank-FDB check, and a known-backup row-count comparison were
+verified on real Windows 11 hardware on 2026-12-11 (all passed).
 
 ## What changed in 0.19 (CSV columns and calculations unchanged)
 

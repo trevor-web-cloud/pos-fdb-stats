@@ -13,3 +13,4 @@ GitHub edition (English): README.md added (English translation of the 0.19 READM
 
 POS2000 0.20 / Cargo 0.20.0
 Version bump only: MSVC build via GitHub Actions (windows-latest, x86_64-pc-windows-msvc) replaces the MinGW cross-compile; no code/logic change from 0.19; CSV columns and calculations unchanged. cargo test --locked --offline 16/16; --version displays 0.20.
+Real-device acceptance (2026-12-11, user report): blank FDB header-only, known-backup row-count comparison, and GUI walkthrough all PASSED on Windows 11. Native Windows UI acceptance complete.

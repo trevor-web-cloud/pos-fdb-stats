@@ -44,7 +44,7 @@ ZIP 與解開的 FDB 各上限 2 GiB。程式在本機暫存目錄串流建立 F
 例：原始備份 Backup.zip，繁中 Backup_厚度統計.csv / Backup_厚度分布.html，
 英文 Backup_Thickness_Statistics.csv / Backup_Thickness_Profile.html，
 德文 Backup_Dickenstatistik.csv / Backup_Dickenprofil.html。
-本套件為原始碼，不含正式資料庫或客戶生產資料。Windows 編譯完成；原生視窗尚未在 Windows 實機逐項走查。
+本套件為原始碼，不含正式資料庫或客戶生產資料。Windows 編譯完成；2026-12-11 已在 Windows 11 實機驗收通過（空白 FDB、已知備份列數比對、原生視窗逐項走查）。
 
 
 0.19 風險改善（相對 0.18，CSV 欄位與數值計算不變）：
