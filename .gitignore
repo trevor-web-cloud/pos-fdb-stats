@@ -1,0 +1,22 @@
+# Rust build output
+/target/
+**/*.rs.bk
+
+# Never commit production data, exports, or local backups
+*.fdb
+*.zip
+*.csv
+*.html
+!src/chart.html
+*.exe
+*.pdb
+
+# Local test fixtures / baselines (real backup data must never enter git)
+POS_FDB_TEST_BACKUP
+*.bak
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

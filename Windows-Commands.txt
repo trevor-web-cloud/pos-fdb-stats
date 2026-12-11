@@ -1,0 +1,26 @@
+# 原始碼的離線編譯指令。一般使用者直接雙擊另附的 Windows 執行檔。
+# 在備用 Windows 11 的 x64 Developer PowerShell，切到本包的解壓目錄執行。
+# 先執行測試並離線編譯，套件自帶 Cargo Vendor，不需要上網。
+cargo test --locked --offline
+if ($LASTEXITCODE -ne 0) { throw 'Cargo test failed' }
+cargo build --release --locked --offline
+if ($LASTEXITCODE -ne 0) { throw 'Cargo build failed' }
+
+$BackupPath = 'D:\Backup\Input\Backup.zip'
+$Output = 'D:\Backup\Backup_Thickness_Stats.csv'
+$OffsetHours = 8  # Source is UTC+0. Use 8 for Taiwan, 0 for UTC.
+$From = '2026-11-26'
+$Until = '2026-11-28'  # exclusive midnight; includes 11/26 and 11/27
+$Chart = 'D:\Backup\Backup_Thickness_Distribution.html'
+if (Test-Path -LiteralPath $Output) { throw 'Output already exists. Use a new filename.' }
+$Before = (Get-FileHash -LiteralPath $BackupPath -Algorithm SHA256).Hash
+& '.\target\release\pos-fdb-stats.exe' --utc-offset-hours $OffsetHours --from $From --until $Until --chart $Chart $BackupPath $Output
+if ($LASTEXITCODE -ne 0) { throw 'CSV export failed' }
+$After = (Get-FileHash -LiteralPath $BackupPath -Algorithm SHA256).Hash
+if ($Before -ne $After) { throw 'Backup file changed. Do not use the CSV.' }
+$Rows = @(Import-Csv -LiteralPath $Output)
+"Exported rows: $($Rows.Count)"
+$Rows | Select-Object -First 1 | Format-List
+
+# Open the local chart in Edge or the default browser.
+Start-Process -FilePath $Chart

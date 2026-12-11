@@ -1,0 +1,17 @@
+[package]
+name = "pos-fdb-stats"
+version = "0.19.0"
+edition = "2021"
+rust-version = "1.89"
+description = "Narrow read-only POS2000 ODS 11.1 backup statistics exporter"
+license = "MIT OR Apache-2.0"
+
+[dependencies]
+zip = { version = "=9.9.0", default-features = false, features = ["deflate"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "=0.61.2", features = [
+  "Win32_Foundation", "Win32_Graphics_Gdi", "Win32_System_Console",
+  "Win32_System_LibraryLoader", "Win32_UI_Controls", "Win32_UI_Controls_Dialogs",
+  "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"
+] }

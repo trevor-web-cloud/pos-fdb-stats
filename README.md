@@ -1,0 +1,147 @@
+# POS2000 FDB Backup Statistics Exporter 0.19 (Rust)
+
+A narrow, read-only exporter for POS2000 Firebird backups. It parses a
+completed, unchanging backup file directly — no Firebird service, account,
+or password is needed. It never modifies the input and never overwrites an
+existing output.
+
+- Input: a complete backup `.fdb` on a spare computer, or a ZIP containing
+  exactly one `.fdb`. Do not use a database file that is still running.
+- Output: one UTF-8 BOM CSV row per ProcessID 3 profile.
+- Dependencies are pinned and vendored in the source release; an offline
+  build needs no network.
+
+## Quick start (spare Windows 11 with Rust/Cargo and MSVC Build Tools)
+
+1. Verify the download package with SHA-256 and extract it to a new folder.
+2. Put the backup ZIP or `.fdb` in a local folder, for example
+   `D:\Backup\Input`. A ZIP can be used directly, without extracting it first.
+3. In an MSVC x64 Developer PowerShell, run the commands in
+   `Windows-Commands.txt` from the extracted folder.
+4. Acceptance check with a blank FDB first: the CSV should contain headers
+   only. The full backup for this version is expected to have 3006 rows.
+5. Close the program when done. There is nothing installed and no service
+   to roll back. Keep the original backup and manage the new CSV separately.
+
+## What the CSV keeps
+
+Original scan time, ProcessID, ProcessDataID, RefValue, 2Sigma, Min, Max,
+Scaling, Count, XAverage, the original `ProfileData_Raw` difference string,
+and the decoded P1–P360 points. The seven calculated columns never overwrite
+the vendor values.
+
+Source timestamps are treated as UTC+0. The CSV keeps `DateRaw_UTC+0` and
+adds a converted column such as `DateTime_UTC+8`, `DateTime_UTC-5`, or
+`DateTime_UTC+0`, plus `UTCOffsetHours_Applied`. The default offset is +8
+and can be set to an integer hour from -14 to +14
+(`--utc-offset-hours`). If Excel / Power Query references an old time
+column name, use the new name. The HTML interval, selected scan, and hints
+all show the same UTC+X.
+
+Min / Max are the extremes of the 360 points; Range = Max − Min;
+ProfileMean is the profile centre, not an independently measured average
+film thickness. Sigma_Pop uses the N denominator;
+TwoSigma_Abs = 2 × Sigma_Pop; the percentage is
+100 × TwoSigma_Abs / profile centre (blank when the centre is ≤ 0).
+Source values and the original Firebird time are kept as-is; thickness
+units are not converted.
+
+## Format limits
+
+Only the verified layout is supported: Firebird ODS 11.1, 8192-byte pages,
+the POS2000 table layout, ProcessID 3, 360-point `A,100` profiles, and
+matching single-segment primary records only. It does not rebuild SQL
+transaction visibility, and does not support general Firebird, fragmented
+records, other layouts, or backups that are still changing.
+
+The export is the set of candidate profiles found in the file, not a
+proof that the whole database was restored. Only 1116 of the rows were
+checked against an existing CPD; the rest have not been verified row by
+row. If the POS2000 version or FDB layout changes, re-verify with a
+separate sample first.
+
+## Time interval and thickness chart (same program)
+
+- `--from` is inclusive; `--until` is exclusive. Both are read in the
+  selected UTC+X, not the Windows time zone.
+- `YYYY-MM-DD` means 00:00:00 on that day. `YYYY-MM-DDTHH:MM:SS.ffff`
+  is also accepted; do not add a time-zone suffix.
+- Example: to export 11/26 and 11/27, use
+  `--from 2026-11-26 --until 2026-11-28`.
+- Omitting the interval exports everything. Either end may be set alone.
+- `--chart <new-file.html>` is optional and uses the same rows as the CSV.
+- Open the HTML in Edge; no connection is needed. In the heatmap, one row
+  is one scan and row spacing does not mean equal time spacing; click a
+  row, or use the selector below, to see a single complete profile.
+- Relative-centre mode shows each row's deviation from its own centre. It
+  does not indicate a specification and does not average different
+  products. The chart holds at most 5,000 rows; narrow the interval if
+  there are more.
+
+## ZIP limits
+
+Only one non-encrypted, intact `.fdb` is read; Stored and Deflate are
+supported. CPD files, nested ZIPs, multiple `.fdb` files, and damaged
+files are rejected. The ZIP and the extracted `.fdb` are each limited to
+2 GiB. The program streams an FDB copy into the local temp directory,
+verifies the ZIP CRC, and cleans the copy up when done. Leave at least
+the extracted FDB size free on the temp disk; the full backup for this
+version needs about 424 MB, plus space for the CSV / HTML output.
+If the data is already a `.fdb`, pass it directly; no extraction copy
+is made.
+
+## GUI version
+
+Double-click the Windows x64 GUI `.exe`; no PowerShell is needed. Choose
+the language (Traditional Chinese / English / Deutsch) from "Language".
+The system buttons in the native Windows open / save dialogs follow the
+Windows display language. The program UI, the default language of a new
+HTML export, and the default CSV and chart filenames follow the selected
+language. A new HTML file can switch language by itself. Custom filenames
+and already exported files are not renamed; switching language does not
+change the source data, CSV column names, or numbers.
+
+Example, for a backup named `Backup.zip`: Traditional Chinese
+`Backup_厚度統計.csv` / `Backup_厚度分布.html`, English
+`Backup_Thickness_Statistics.csv` / `Backup_Thickness_Profile.html`,
+German `Backup_Dickenstatistik.csv` / `Backup_Dickenprofil.html`.
+
+This package is source code only. It contains no production database or
+customer production data. The Windows build is complete; the native
+window has not yet been walked through item by item on real Windows
+hardware.
+
+## What changed in 0.19 (CSV columns and calculations unchanged)
+
+- Skipped-record reasons are now broken down: the first stdout line
+  `ID3_exported=...` keeps its original format, and stderr additionally
+  prints `omitted_detail=non_primary/header_out_of_range/header_process_other/profile_format`,
+  plus the layout fingerprint
+  `ODS-11.1/8192/HREL-133/PREL-134/A,100/360`.
+- 0.18 undercounted one case: headers with a ProcessID other than 3 or 5
+  were silently skipped and not counted in `omitted`; 0.19 counts them
+  as `header_process_other`.
+- Duplicate keys now report a location: the error includes the
+  ProcessDataID / profile parent and its data page and record number,
+  instead of a single generic message.
+- `unwrap()` calls on pointer pages, data pages, and record offsets are
+  now `InvalidData` errors carrying the page number, instead of panics.
+- Tests no longer depend on a real backup: a synthetic FDB fixture
+  (a minimal valid ODS 11.1 file with 1 scan) now exercises the
+  `read_db` / export path without production data. The real-backup test
+  is still gated on environment variables.
+- Unchanged: the layout is still pinned to the layout above, transaction
+  visibility is still not rebuilt, only ProcessID 3 is exported, and
+  units are still unconfirmed. Re-verify with a separate sample before
+  changing the POS2000 version.
+
+De-identification (GitHub edition, 2026-12-11): the internal database
+filename was replaced with the generic example `Backup`, example paths
+were changed to `D:\Backup`, and a specific system name was removed
+from the GUI text. Table names are byte signatures required for parsing
+and cannot be removed. CSV columns and calculations are unchanged.
+
+## License
+
+Dual-licensed under MIT or Apache-2.0, at your option. See
+`LICENSE-MIT` and `LICENSE-APACHE`.

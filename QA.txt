@@ -1,0 +1,12 @@
+POS2000 0.18 / Cargo 0.18.0
+Linux locked/offline check, release build and 12/12 tests (actual backup ZIP).
+Actual FDB, UTC+8, UTC+0 and UTC-5: 964 distinct ProcessID 3 scans at each selected offset in the checked interval. All 2,892 timestamps checked; CSV output byte-identical to predecessor at each offset.
+Inclusive start and exclusive end checked at 100 microsecond resolution. Chromium rendered the same zone, selected count and original UTC+0 plus HTML generator version for all three offsets.
+CLI reports 0.18. Initial GUI caption and language-change captions use the same Cargo-derived version. PE x64 Windows GUI header inspected. Cross-build only; native Windows UI acceptance pending. Production system untouched.
+
+POS2000 0.19 / Cargo 0.19.0
+Linux locked/offline check, release build and 16/16 tests (12 original + 4 synthetic-fixture tests; real-backup test still env-gated and skipped without POS_FDB_TEST_BACKUP).
+Synthetic fixture: 1 scan exported, CSV header + 2026-11-12 15:12:51.0001 + ProcessDataID 1001 verified; other-process omission, profile-format omission and duplicate-location error verified.
+stdout line 1 format unchanged; omitted_detail is a new stderr line only.
+De-identified GitHub copy: internal database filename, example paths and a system name in GUI text removed (0 hits re-grepped); table-name byte signatures retained as required. cargo test --locked --offline 16/16 on the de-identified copy.
+GitHub edition (English): README.md added (English translation of the 0.19 README), LICENSE-MIT + LICENSE-APACHE added, Cargo.toml license = "MIT OR Apache-2.0". cargo test --locked --offline 16/16 on this copy.

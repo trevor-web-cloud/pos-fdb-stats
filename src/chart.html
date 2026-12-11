@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="__PAGE_LANGUAGE__">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="generator" content="POS2000 FDB Stats __RELEASE_VERSION__">
+<title>POS2000｜歷史膜厚輪廓</title>
+<style>
+:root{font:16px system-ui,"Microsoft JhengHei",sans-serif;color:#182f3b;background:#eef5f6}
+*{box-sizing:border-box}body{margin:0}main{max-width:1040px;margin:auto;padding:clamp(12px,3vw,28px)}header,section{border-radius:14px;padding:20px;margin:10px 0}header{background:#153a46;color:white}h1{margin:4px 0;font-size:28px}section{background:white;border:1px solid #d3e1e4}p{line-height:1.55;margin:.5em 0}.muted{color:#48626b}.controls{display:flex;flex-wrap:wrap;align-items:end;gap:10px;margin:12px 0}label{display:grid;gap:4px;min-width:0;width:min(100%,450px)}select,button{font:inherit;color:inherit;background:white;border:1px solid #839da6;border-radius:7px;padding:7px;max-width:100%}button{cursor:pointer}button:disabled{opacity:.5;cursor:default}button:focus-visible,select:focus-visible{outline:3px solid #b46637;outline-offset:2px}svg{display:block;width:100%;height:auto;background:#f7fafb;border:1px solid #d7e2e3;border-radius:8px;margin:12px 0}output{display:block;font-variant-numeric:tabular-nums}canvas{display:block;width:100%;height:360px;border:1px solid #d7e2e3;cursor:crosshair;image-rendering:auto}.scale{display:flex;gap:8px;justify-content:space-between;font-size:13px;color:#4b626c;margin:5px 0}.legend{height:10px;background:linear-gradient(90deg,#2353a4,#f6f8ee,#ba4a24);border-radius:5px}
+[hidden]{display:none!important}
+.color-key{background:#f7fafb;border:1px solid #d5e1e3;border-radius:10px;padding:13px;margin:8px 0 12px}
+.color-key h3{font-size:16px;margin:0 0 8px}
+.color-labels{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:8px 0;font-size:14px}
+.color-label{text-align:center;overflow-wrap:anywhere;line-height:1.35}
+.color-label:first-child{text-align:left;color:#234a87}.color-label:last-child{text-align:right;color:#8f391f}
+.color-val{display:block;margin-top:3px;font-variant-numeric:tabular-nums;font-weight:700}
+#heatInfo{font-size:14px;margin-top:8px}
+#heatPick{min-height:1.5em;padding:3px 0;color:#1f4550}</style>
+<main><header><small id="subtitle"></small><h1 id="pageTitle"></h1></header>
+<section><label><span id="languageLabel"></span><select id="language"><option value="zh-TW">繁體中文</option><option value="en">English</option><option value="de">Deutsch</option></select></label><p id="scope"></p><p class="muted" id="description"></p>
+<h2 id="heatTitle"></h2>
+<p class="muted" id="heatDescription"></p>
+<label><span id="heatModeLabel"></span><select id="heatMode"><option value="absolute" id="absOption"></option><option value="relative" id="relOption"></option></select></label>
+<canvas id="heat" width="360" height="1" role="img" aria-label="各次掃描厚度熱圖"></canvas>
+<div class="scale"><span>P1</span><span id="axisLabel"></span><span>P360</span></div>
+<section id="colorKey" class="color-key" aria-label="熱圖色階說明">
+<h3 id="keyTitle"></h3><div class="legend" aria-hidden="true"></div>
+<div class="color-labels"><div class="color-label"><strong id="blueName"></strong><span class="color-val" id="blueValue"></span></div>
+<div class="color-label"><strong id="paleName"></strong><span class="color-val" id="paleValue"></span></div>
+<div class="color-label"><strong id="orangeName"></strong><span class="color-val" id="orangeValue"></span></div></div>
+<output id="heatScale"></output><p id="heatInfo" class="muted"></p>
+<p class="muted" id="scaleNote"></p>
+</section>
+<output id="heatPick" aria-live="polite">把滑鼠移到熱圖可查看單點數值。</output>
+<h2 id="scanTitle"></h2>
+<div class="controls"><label><span id="scanLabel"></span><select id="scan"></select></label><button id="prev"></button><button id="next"></button></div>
+<svg id="plot" viewBox="0 0 850 340" role="img" aria-label="橫向膜厚掃描輪廓"><text x="425" y="165" text-anchor="middle">載入中</text></svg>
+<output id="stats" aria-live="polite"></output>
+</section></main>
+<script>
+const data=__PROFILE_ROWS__;
+const dict={"zh-TW":{"subtitle":"POS2000｜離線備份 · ProcessID 3","pageTitle":"歷史膜厚輪廓","languageLabel":"語言","description":"一條曲線代表一次手動掃描。P1–P360 是點序，不是毫米或角度。讀值來自備份，工程單位未確認。","heatTitle":"全區間厚度分布","heatDescription":"每列是一筆掃描，依時間排列；列距不代表固定時間。點圖可查看單筆。","heatModeLabel":"熱圖色階","absOption":"原始輪廓讀值","relOption":"相對各筆輪廓中心的偏差","axisLabel":"掃描點序","keyTitle":"顏色怎麼看","scaleNote":"深色表示接近色階端點，不代表超規。比較不同圖之前，請先核對刻度數字。","scanTitle":"單次掃描輪廓","scanLabel":"選擇掃描","prev":"上一筆","next":"下一筆","empty":"區間內沒有掃描","heatAria":"各次掃描厚度熱圖","plotAria":"橫向膜厚掃描輪廓","from":"起點不限","until":"終點不限","excluded":"（不含終點）","window":"查詢區間","offset":"時間偏移","hours":"小時","scans":"筆區間內掃描","adj":"掃描時間","original":"原始時間","id":"紀錄","min":"最薄","max":"最厚","mean":"該筆中心","pointRaw":"原始讀值","delta":"偏差","blueAbs":"藍｜較低讀值","paleAbs":"淺色｜色階中間","orangeAbs":"橘｜較高讀值","blueRel":"藍｜低於該筆中心","paleRel":"淺色｜接近該筆中心","orangeRel":"橘｜高於該筆中心","scaleAbs":"原始讀值色階","scaleRel":"相對中心偏差色階","unit":"未標單位","infoRel":"偏差＝該點讀值 − 同一筆 360 點的平均。淺色接近零，不代表厚度為零。","infoAbs":"淺色是本圖最低與最高讀值的中點，不代表製程平均或設定值。","flat":"此區間的上下限相同，圖上只顯示一色。","hover":"把滑鼠移到熱圖可查看單點數值。"},"en":{"subtitle":"POS2000 | Offline backup · ProcessID 3","pageTitle":"Historical film thickness profiles","languageLabel":"Language","description":"Each curve is one manual scan. P1–P360 are point indices, not millimetres or degrees. Units have not been verified.","heatTitle":"Thickness map for the selected interval","heatDescription":"Each row is one scan, sorted by time. Equal row spacing does not mean equal time spacing. Click a row to inspect it.","heatModeLabel":"Colour scale","absOption":"Original profile readings","relOption":"Deviation from each scan mean","axisLabel":"Scan point index","keyTitle":"How to read the colours","scaleNote":"Darker colours are closer to the scale limits; they do not indicate out-of-spec readings. Check the numbers before comparing charts.","scanTitle":"Individual scan profile","scanLabel":"Select scan","prev":"Previous","next":"Next","empty":"No scans in the selected interval","heatAria":"Thickness heatmap for all scans","plotAria":"Transverse thickness profile","from":"No start limit","until":"No end limit","excluded":" (end excluded)","window":"Query interval","offset":"Applied shift","hours":"hours","scans":"scans in interval","adj":"Scan time","original":"Original time","id":"Record","min":"Minimum","max":"Maximum","mean":"Scan mean","pointRaw":"Original reading","delta":"Deviation","blueAbs":"Blue | lower","paleAbs":"Pale | scale midpoint","orangeAbs":"Orange | higher","blueRel":"Blue | below mean","paleRel":"Pale | near mean","orangeRel":"Orange | above mean","scaleAbs":"Original reading scale","scaleRel":"Deviation scale","unit":"unit not specified","infoRel":"Deviation equals the reading minus the mean of that scan’s 360 points. Pale means near zero deviation, not zero thickness.","infoAbs":"Pale marks the midpoint between this chart’s minimum and maximum, not the process mean or setpoint.","flat":"The limits are equal, so the chart uses one colour.","hover":"Hover over the heatmap for a point reading."},"de":{"subtitle":"POS2000 | Offline-Sicherung · ProcessID 3","pageTitle":"Historische Foliendickenprofile","languageLabel":"Sprache","description":"Jede Kurve steht für einen manuellen Scan. P1–P360 sind Messpunktnummern, keine Millimeter oder Grad. Die Einheit ist nicht bestätigt.","heatTitle":"Dickenverteilung im gewählten Zeitraum","heatDescription":"Jede Zeile ist ein Scan, zeitlich sortiert. Gleiche Zeilenabstände bedeuten keine gleichen Zeitabstände. Ein Klick zeigt den Einzelscan.","heatModeLabel":"Farbskala","absOption":"Originale Profilwerte","relOption":"Abweichung vom jeweiligen Scanmittelwert","axisLabel":"Messpunktnummer","keyTitle":"Bedeutung der Farben","scaleNote":"Dunklere Farben liegen näher an den Skalenenden; sie zeigen keine Grenzwertverletzung an. Vergleichen Sie zuerst die Skalenwerte.","scanTitle":"Einzelnes Scanprofil","scanLabel":"Scan auswählen","prev":"Zurück","next":"Weiter","empty":"Keine Scans im gewählten Zeitraum","heatAria":"Dicken-Heatmap aller Scans","plotAria":"Querdickenprofil","from":"Kein Startlimit","until":"Kein Endlimit","excluded":" (Ende exklusiv)","window":"Abfragezeitraum","offset":"Angewandter Zeitversatz","hours":"Stunden","scans":"Scans im Zeitraum","adj":"Scanzeit","original":"Originalzeit","id":"Datensatz","min":"Minimum","max":"Maximum","mean":"Scanmittelwert","pointRaw":"Originalwert","delta":"Abweichung","blueAbs":"Blau | niedriger","paleAbs":"Hell | Skalenmitte","orangeAbs":"Orange | höher","blueRel":"Blau | unter Mittelwert","paleRel":"Hell | nahe Mittelwert","orangeRel":"Orange | über Mittelwert","scaleAbs":"Skala für Originalwerte","scaleRel":"Abweichungsskala","unit":"Einheit nicht angegeben","infoRel":"Abweichung = Messwert minus Mittelwert der 360 Punkte dieses Scans. Hell bedeutet nahe null Abweichung, nicht null Dicke.","infoAbs":"Hell kennzeichnet die Mitte zwischen dem kleinsten und größten Wert dieses Diagramms, nicht den Prozessmittelwert oder Sollwert.","flat":"Die Grenzen sind gleich, daher wird nur eine Farbe angezeigt.","hover":"Mit dem Mauszeiger über die Heatmap fahren, um einen Messwert zu sehen."}};
+let lang="__PAGE_LANGUAGE__";
+const t=k=>dict[lang][k];
+const offset=__OFFSET_HOURS__;
+const zone="UTC"+(offset>=0?"+":"")+offset;
+const from=__FROM_BOUND__;
+const until=__UNTIL_BOUND__;
+const q=i=>document.getElementById(i);
+const sel=q('scan'), ns='http://www.w3.org/2000/svg';
+const svg=q('plot');
+const number=n=>Number(n).toFixed(2);
+const signed=n=>Number(n.toFixed(2))===0?'0.00':(n>0?'+':'')+number(n);
+
+function drawTag(tag,attrs,text){
+ const el=document.createElementNS(ns,tag);
+ for(const [k,v] of Object.entries(attrs))el.setAttribute(k,v);
+ if(text!==undefined)el.textContent=text;
+ svg.append(el);
+}
+function draw(){
+ svg.replaceChildren();
+ const i=sel.selectedIndex, r=data[i];
+ q('prev').disabled=!r||i===0;
+ q('next').disabled=!r||i>=data.length-1;
+ if(!r){drawTag('text',{x:425,y:165,'text-anchor':'middle'},t('empty'));q('stats').textContent='';return;}
+ const [,adj,id,min,max,mean,v]=r;
+ const margin=Math.max((max-min)*.12,.1), lo=min-margin,hi=max+margin;
+ const x=i=>72+i*745/359, y=n=>277-242*(n-lo)/(hi-lo);
+ for(let j=0;j<=4;j++){const val=lo+(hi-lo)*j/4;
+  drawTag('line',{x1:72,x2:817,y1:y(val),y2:y(val),stroke:'#d7e4e8'});
+  drawTag('text',{x:64,y:y(val)+4,'text-anchor':'end','font-size':13},number(val));
+ }
+ for(const j of [0,59,119,179,239,299,359])drawTag('text',{x:x(j),y:304,'text-anchor':'middle','font-size':13},'P'+(j+1));
+ drawTag('polyline',{points:v.map((n,j)=>x(j).toFixed(2)+','+y(n/100).toFixed(2)).join(' '),fill:'none',stroke:'#146e78','stroke-width':2});
+ drawTag('text',{x:425,y:328,'text-anchor':'middle','font-size':13},t('axisLabel'));
+ q('stats').textContent=t('adj')+' ('+zone+'): '+adj+' | '+t('original')+' (UTC+0): '+r[0]+' | '+t('id')+' '+id+' | '+t('min')+' '+number(min)+' | '+t('max')+' '+number(max)+' | '+t('mean')+' '+number(mean);
+}
+const heat=q('heat'), mode=q('heatMode');
+function heatDraw(){
+ const ctx=heat.getContext('2d');heat.height=Math.max(1,data.length);
+ if(!data.length){heat.hidden=true;mode.disabled=true;q('colorKey').hidden=true;q('heatPick').textContent=t('empty');return;}
+ const rel=mode.value==='relative';
+ let min=Infinity,max=-Infinity;
+ if(rel){
+  let ext=0;
+  for(const r of data)ext=Math.max(ext,Math.abs(r[3]-r[5]),Math.abs(r[4]-r[5]));
+  min=-ext;max=ext;
+ }else for(const r of data){min=Math.min(min,r[3]);max=Math.max(max,r[4]);}
+ const image=ctx.createImageData(360,data.length),colors=[[35,83,164],[246,248,238],[186,74,36]];
+ for(let i=0;i<data.length;i++){
+  const r=data[i];
+  for(let j=0;j<360;j++){
+   const val=r[6][j]/100-(rel?r[5]:0);
+   const k=max>min?Math.max(0,Math.min(1,(val-min)/(max-min))):.5;
+   const pos=k*2, band=Math.min(1,Math.floor(pos)), f=pos-band, off=(i*360+j)*4;
+   for(let c=0;c<3;c++)image.data[off+c]=Math.round(colors[band][c]*(1-f)+colors[band+1][c]*f);
+   image.data[off+3]=255;
+  }
+ }
+ ctx.putImageData(image,0,0);
+ q('blueName').textContent=t(rel?'blueRel':'blueAbs');
+ q('paleName').textContent=t(rel?'paleRel':'paleAbs');
+ q('orangeName').textContent=t(rel?'orangeRel':'orangeAbs');
+ q('blueValue').textContent=rel?signed(min):number(min);
+ q('paleValue').textContent=rel?'0.00':number((min+max)/2);
+ q('orangeValue').textContent=rel?signed(max):number(max);
+ q('heatScale').textContent=t(rel?'scaleRel':'scaleAbs')+': '+number(min)+' … '+number(max)+' ('+t('unit')+')';
+ q('heatInfo').textContent=t(rel?'infoRel':'infoAbs');
+ if(min===max)q('heatInfo').textContent+=' '+t('flat');
+ q('heatPick').textContent=t('hover');
+}
+function pixel(event){
+ const r=heat.getBoundingClientRect();
+ return [Math.max(0,Math.min(data.length-1,Math.floor((event.clientY-r.top)/r.height*data.length))),Math.max(0,Math.min(359,Math.floor((event.clientX-r.left)/r.width*360)))];
+}
+heat.onpointermove=e=>{
+ if(!data.length)return;
+ const [i,j]=pixel(e),r=data[i];
+ const v=r[6][j]/100;
+ q('heatPick').textContent=r[1]+' '+zone+' | P'+(j+1)+' | '+t('pointRaw')+' '+number(v)+(mode.value==='relative'?' | '+t('mean')+' '+number(r[5])+' | '+t('delta')+' '+signed(v-r[5]):'');
+};
+heat.onclick=e=>{if(!data.length)return;const [i]=pixel(e);sel.selectedIndex=i;draw();};
+mode.onchange=heatDraw;
+for(const r of data)sel.add(new Option(r[1]+' '+zone+'｜'+r[2]));
+sel.disabled=!data.length;
+if(data.length)sel.selectedIndex=data.length-1;
+q('prev').onclick=()=>{if(sel.selectedIndex>0){sel.selectedIndex--;draw();}};
+q('next').onclick=()=>{if(sel.selectedIndex<data.length-1){sel.selectedIndex++;draw();}};
+sel.onchange=draw;
+const labelIds=['subtitle','pageTitle','languageLabel','description','heatTitle','heatDescription','heatModeLabel','absOption','relOption','axisLabel','keyTitle','scaleNote','scanTitle','scanLabel','prev','next'];
+function applyLanguage(next){
+ if(!Object.hasOwn(dict,next))return;
+ lang=next;document.documentElement.lang=lang;document.title=t('pageTitle');
+ for(const key of labelIds)q(key).textContent=t(key);
+ q('heat').setAttribute('aria-label',t('heatAria'));q('plot').setAttribute('aria-label',t('plotAria'));q('colorKey').setAttribute('aria-label',t('keyTitle'));
+ q('scope').textContent=t('window')+' ('+zone+'): '+(from||t('from'))+' → '+(until||t('until'))+(until?t('excluded'):'')+' | '+data.length+' '+t('scans');
+ draw();heatDraw();
+}
+q('language').value=lang;q('language').onchange=e=>applyLanguage(e.target.value);applyLanguage(lang);
+</script>
+</html>
