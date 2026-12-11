@@ -1,0 +1,36 @@
+name: build-windows-msvc
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install stable Rust (MSVC target)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: stable
+          targets: x86_64-pc-windows-msvc
+
+      - name: cargo test
+        run: cargo test --locked --target x86_64-pc-windows-msvc
+
+      - name: cargo build (release, MSVC)
+        run: cargo build --release --locked --target x86_64-pc-windows-msvc
+
+      - name: --version smoke check on Windows
+        shell: pwsh
+        run: |
+          $out = & .\target\x86_64-pc-windows-msvc\release\pos-fdb-stats.exe --version | Out-String
+          Write-Output $out
+          if ($out -notmatch '0\.19') { throw "--version output did not contain 0.19: [$out]" }
+
+      - name: Upload exe artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: pos-fdb-stats-msvc
+          path: target/x86_64-pc-windows-msvc/release/pos-fdb-stats.exe
