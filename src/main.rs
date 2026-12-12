@@ -68,9 +68,10 @@ fn save_default_folder(folder:&Path)->Res<()>{
     let path=config_path().ok_or_else(||invalid("could not locate the program folder for settings"))?;
     write_default_folder_to(&path,folder)
 }
-fn embedded_zip_timestamp(name:&str)->Option<String>{
+fn embedded_backup_timestamp(name:&str)->Option<String>{
     let stem=name.get(..name.len().checked_sub(4)?)?;
-    if !name.get(name.len()-4..)?.eq_ignore_ascii_case(".zip"){return None;}
+    let ext=name.get(name.len()-4..)?;
+    if !ext.eq_ignore_ascii_case(".zip")&&!ext.eq_ignore_ascii_case(".fdb"){return None;}
     let bytes=stem.as_bytes();
     if bytes.len()<=16{return None;}
     let stamp=&stem[stem.len()-16..];
@@ -88,13 +89,13 @@ fn embedded_zip_timestamp(name:&str)->Option<String>{
     if year==0||day==0||day>day_limit||hour>23||minute>59||second>59{return None;}
     Some(stamp[1..].to_owned())
 }
-struct ZipCandidate{
+struct BackupCandidate{
     path:PathBuf,
     name:String,
     embedded:Option<String>,
     modified:SystemTime,
 }
-fn choose_latest_zip(mut candidates:Vec<ZipCandidate>)->Option<PathBuf>{
+fn choose_latest_backup(mut candidates:Vec<BackupCandidate>)->Option<PathBuf>{
     candidates.sort_by(|a,b|{
         match (&a.embedded,&b.embedded){
             (Some(x),Some(y))=>x.cmp(y).then_with(||a.name.cmp(&b.name)),
@@ -105,7 +106,7 @@ fn choose_latest_zip(mut candidates:Vec<ZipCandidate>)->Option<PathBuf>{
     });
     candidates.pop().map(|candidate|candidate.path)
 }
-fn latest_zip_in_folder(folder:&Path)->Res<PathBuf>{
+fn latest_backup_in_folder(folder:&Path)->Res<PathBuf>{
     let entries=fs::read_dir(folder)
         .map_err(|e|invalid(format!("could not read default folder {}: {e}",folder.display())))?;
     let mut candidates=Vec::new();
@@ -116,21 +117,21 @@ fn latest_zip_in_folder(folder:&Path)->Res<PathBuf>{
         let name=entry.file_name().to_string_lossy().into_owned();
         let lower=name.to_ascii_lowercase();
         if lower.contains(".tmp-")||lower.starts_with(".tmp-"){continue;}
-        if !lower.ends_with(".zip"){continue;}
-        candidates.push(ZipCandidate{
-            embedded:embedded_zip_timestamp(&name),
+        if !lower.ends_with(".zip")&&!lower.ends_with(".fdb"){continue;}
+        candidates.push(BackupCandidate{
+            embedded:embedded_backup_timestamp(&name),
             modified:metadata.modified().unwrap_or(UNIX_EPOCH),
             path,
             name,
         });
     }
-    choose_latest_zip(candidates)
-        .ok_or_else(||invalid(format!("no ZIP backup found in folder {}",folder.display())))
+    choose_latest_backup(candidates)
+        .ok_or_else(||invalid(format!("no ZIP or FDB backup found in folder {}",folder.display())))
 }
 fn resolve_input_path(input:&Path)->Res<PathBuf>{
     reject_url(input)?;
     if input.is_dir(){
-        latest_zip_in_folder(input)
+        latest_backup_in_folder(input)
     }else{
         Ok(input.to_path_buf())
     }
@@ -455,6 +456,10 @@ fn is_fdb_member(name:&str)->bool{
     let raw=name.as_bytes();
     raw.len()>4 && raw[raw.len()-4..].eq_ignore_ascii_case(b".fdb")
 }
+fn is_zip_member(name:&str)->bool{
+    let raw=name.as_bytes();
+    raw.len()>4 && raw[raw.len()-4..].eq_ignore_ascii_case(b".zip")
+}
 fn unzip_fdb(path:&Path)->Res<TempFdb>{
     let source=File::open(path)?;
     let old=source.metadata()?;
@@ -463,9 +468,11 @@ fn unzip_fdb(path:&Path)->Res<TempFdb>{
         .map_err(|e|invalid(format!("invalid or unsupported ZIP: {e}")))?;
     if ar.len()==0||ar.len()>64{return Err(invalid("ZIP must contain 1 to 64 entries with exactly one .fdb file"));}
     let mut choice=None;
+    let mut has_zip_member=false;
     for n in 0..ar.len(){
         let ent=ar.by_index_raw(n).map_err(|e|invalid(format!("invalid ZIP member: {e}")))?;
         let name=ent.name().map_err(|e|invalid(format!("invalid ZIP name: {e}")))?;
+        if is_zip_member(&name){has_zip_member=true;}
         if !is_fdb_member(&name){continue;}
         if choice.is_some(){return Err(invalid("ZIP contains more than one .fdb file"));}
         if !ent.is_file()||ent.is_symlink()||ent.enclosed_name().is_none(){
@@ -481,7 +488,11 @@ fn unzip_fdb(path:&Path)->Res<TempFdb>{
         }
         choice=Some((n,len));
     }
-    let (n,len)=choice.ok_or_else(||invalid("ZIP has no .fdb member; CPD is not supported here"))?;
+    let (n,len)=match choice{
+        Some(choice)=>choice,
+        None if has_zip_member=>return Err(invalid("nested ZIP (compressed twice) is not read directly; unzip one level, or select the original .fdb / a ZIP containing exactly one .fdb")),
+        None=>return Err(invalid("ZIP has no .fdb member; CPD is not supported here")),
+    };
     let mut entry=ar.by_index(n).map_err(|e|invalid(format!("unreadable FDB member: {e}")))?;
     let tmp=temp_fdb()?;
     {
@@ -582,7 +593,7 @@ fn offset_value(raw:&OsString)->Res<i32>{
     if !(-14..=14).contains(&n){return Err(invalid("UTC offset must be -14 to +14 hours"));}
     Ok(n)
 }
-const USAGE:&str="pos-fdb-stats [--utc-offset-hours N] [--from TIME] [--until TIME] [--chart NEW.html] [--language zh-TW|en|de] <completed-backup.fdb-or.zip-or-folder> <new-output.csv>\nIf the input is a folder (local or SMB UNC), the latest ZIP in that folder is read. Source timestamps are UTC+0. Filter uses configured UTC+X (default UTC+8); --from inclusive, --until exclusive. Dates mean 00:00:00.";
+const USAGE:&str="pos-fdb-stats [--utc-offset-hours N] [--from TIME] [--until TIME] [--chart NEW.html] [--language zh-TW|en|de] <completed-backup.fdb-or.zip-or-folder> <new-output.csv>\nIf the input is a folder (local or SMB UNC), the latest ZIP or FDB backup in that folder is read. Source timestamps are UTC+0. Filter uses configured UTC+X (default UTC+8); --from inclusive, --until exclusive. Dates mean 00:00:00.";
 fn run(args:Vec<OsString>)->Res<()>{
     if args.len()==1 && args[0]=="--version"{println!("POS2000 FDB Stats {}",release_version());return Ok(());}
     if args.len()==1 && (args[0]=="--help" || args[0]=="-h"){println!("{USAGE}");return Ok(());}
@@ -605,7 +616,10 @@ fn run(args:Vec<OsString>)->Res<()>{
     }
     if pos.len()!=2{return Err(invalid(USAGE));}
     let input=resolve_input_path(&pos[0])?;
-    if input!=pos[0]{println!("Latest ZIP selected: {}",input.display());}
+    if input!=pos[0]{
+        let kind=if input.extension().and_then(|x|x.to_str()).unwrap_or("").eq_ignore_ascii_case("fdb"){"raw FDB"}else{"ZIP containing one FDB"};
+        println!("Latest backup selected: {} ({kind})",input.display());
+    }
     export(&input,&pos[1],off.unwrap_or(8),&span,chart.as_deref(),lang.unwrap_or_default())?;
     Ok(())
 }
@@ -740,47 +754,116 @@ mod tests{
  #[test] fn rejects_other_ods(){
     let p=[0_u8;PAGE];assert!(!is_our_ods(&p));
  }
- #[test] fn latest_zip_pattern_timestamp_beats_mtime(){
-    let older_pattern_newer_mtime=ZipCandidate{
+ #[test] fn latest_backup_pattern_timestamp_beats_mtime(){
+    let older_pattern_newer_mtime=BackupCandidate{
         path:"Backup-20261211-090000.zip".into(),
         name:"Backup-20261211-090000.zip".into(),
-        embedded:embedded_zip_timestamp("Backup-20261211-090000.zip"),
+        embedded:embedded_backup_timestamp("Backup-20261211-090000.zip"),
         modified:UNIX_EPOCH+std::time::Duration::from_secs(200),
     };
-    let newer_pattern_older_mtime=ZipCandidate{
+    let newer_pattern_older_mtime=BackupCandidate{
         path:"Backup-20261212-090000.zip".into(),
         name:"Backup-20261212-090000.zip".into(),
-        embedded:embedded_zip_timestamp("Backup-20261212-090000.zip"),
+        embedded:embedded_backup_timestamp("Backup-20261212-090000.zip"),
         modified:UNIX_EPOCH+std::time::Duration::from_secs(100),
     };
-    assert_eq!(choose_latest_zip(vec![older_pattern_newer_mtime,newer_pattern_older_mtime]),
+    assert_eq!(choose_latest_backup(vec![older_pattern_newer_mtime,newer_pattern_older_mtime]),
         Some(PathBuf::from("Backup-20261212-090000.zip")));
-    assert_eq!(embedded_zip_timestamp("Backup-20261312-090000.zip"),None);
-    assert_eq!(embedded_zip_timestamp("Backup-20261212-246000.zip"),None);
+    assert_eq!(embedded_backup_timestamp("Backup-20261312-090000.zip"),None);
+    assert_eq!(embedded_backup_timestamp("Backup-20261212-246000.zip"),None);
  }
- #[test] fn latest_zip_mtime_fallback_and_filename_tiebreak(){
-    let candidate=|name:&str,secs:u64|ZipCandidate{
-        path:name.into(),name:name.into(),embedded:embedded_zip_timestamp(name),
+ #[test] fn latest_backup_mtime_fallback_and_filename_tiebreak(){
+    let candidate=|name:&str,secs:u64|BackupCandidate{
+        path:name.into(),name:name.into(),embedded:embedded_backup_timestamp(name),
         modified:UNIX_EPOCH+std::time::Duration::from_secs(secs),
     };
-    assert_eq!(choose_latest_zip(vec![candidate("a.zip",100),candidate("b.zip",200)]),
+    assert_eq!(choose_latest_backup(vec![candidate("a.zip",100),candidate("b.zip",200)]),
         Some(PathBuf::from("b.zip")));
-    assert_eq!(choose_latest_zip(vec![candidate("a.zip",100),candidate("b.zip",100)]),
+    assert_eq!(choose_latest_backup(vec![candidate("a.zip",100),candidate("b.zip",100)]),
         Some(PathBuf::from("b.zip")));
  }
- #[test] fn latest_zip_folder_ignores_tmp_non_zip_and_directories(){
+ #[test] fn latest_backup_folder_ignores_tmp_other_ext_and_directories(){
     let tmp=temp_fdb().unwrap();
     fs::write(tmp.dir.join("Backup-20261211-090000.zip"),b"old").unwrap();
     fs::write(tmp.dir.join("Backup-20261212-090000.ZIP"),b"new").unwrap();
     fs::write(tmp.dir.join("Backup-20261213-090000.zip.tmp-123"),b"partial").unwrap();
-    fs::write(tmp.dir.join("Backup-20261214-090000.txt"),b"not zip").unwrap();
+    fs::write(tmp.dir.join("Backup-20261214-090000.txt"),b"not backup").unwrap();
     fs::create_dir(tmp.dir.join("Backup-20261215-090000.zip")).unwrap();
-    assert_eq!(latest_zip_in_folder(&tmp.dir).unwrap(),
+    fs::create_dir(tmp.dir.join("Backup-20261216-090000.fdb")).unwrap();
+    assert_eq!(latest_backup_in_folder(&tmp.dir).unwrap(),
         tmp.dir.join("Backup-20261212-090000.ZIP"));
     assert_eq!(resolve_input_path(&tmp.dir).unwrap(),
         tmp.dir.join("Backup-20261212-090000.ZIP"));
+    // A newer raw .fdb beats the older ZIP, and vice versa.
+    fs::write(tmp.dir.join("Backup-20261217-090000.FDB"),b"raw newer").unwrap();
+    assert_eq!(latest_backup_in_folder(&tmp.dir).unwrap(),
+        tmp.dir.join("Backup-20261217-090000.FDB"));
+    fs::write(tmp.dir.join("Backup-20261218-090000.zip"),b"zip newest").unwrap();
+    assert_eq!(resolve_input_path(&tmp.dir).unwrap(),
+        tmp.dir.join("Backup-20261218-090000.zip"));
     let empty=temp_fdb().unwrap();
-    assert!(latest_zip_in_folder(&empty.dir).is_err());
+    assert!(latest_backup_in_folder(&empty.dir).is_err());
+ }
+ #[test] fn latest_backup_mixed_extensions_pattern_and_mtime(){
+    let candidate=|name:&str,secs:u64|BackupCandidate{
+        path:name.into(),name:name.into(),embedded:embedded_backup_timestamp(name),
+        modified:UNIX_EPOCH+std::time::Duration::from_secs(secs),
+    };
+    // Embedded timestamp wins across extensions, regardless of mtime.
+    assert_eq!(choose_latest_backup(vec![
+        candidate("Backup-20261212-090000.zip",100),
+        candidate("Backup-20261211-090000.fdb",999)]),
+        Some(PathBuf::from("Backup-20261212-090000.zip")));
+    assert_eq!(choose_latest_backup(vec![
+        candidate("Backup-20261212-090000.fdb",100),
+        candidate("Backup-20261211-090000.zip",999)]),
+        Some(PathBuf::from("Backup-20261212-090000.fdb")));
+    // No pattern: mtime decides across extensions.
+    assert_eq!(choose_latest_backup(vec![candidate("a.zip",100),candidate("b.fdb",200)]),
+        Some(PathBuf::from("b.fdb")));
+    assert_eq!(choose_latest_backup(vec![candidate("a.fdb",100),candidate("b.zip",200)]),
+        Some(PathBuf::from("b.zip")));
+    assert_eq!(embedded_backup_timestamp("Backup-20261212-090000.fdb"),
+        embedded_backup_timestamp("Backup-20261212-090000.zip"));
+    assert_eq!(embedded_backup_timestamp("Backup-20261212-090000.txt"),None);
+ }
+ fn write_stored_zip(path:&Path,member:&str,bytes:&[u8]){
+    let file=File::create(path).unwrap();
+    let mut writer=zip::ZipWriter::new(file);
+    let options=zip::write::SimpleFileOptions::default()
+        .compression_method(zip::CompressionMethod::Stored);
+    writer.start_file(member,options).unwrap();
+    writer.write_all(bytes).unwrap();
+    writer.finish().unwrap();
+ }
+ #[test] fn raw_fdb_and_once_zipped_fdb_both_export(){
+    let tmp=temp_fdb().unwrap();
+    let raw=fixture(&[(1001,61356,547710001,3)],&[(1001,profile_text(),360)]);
+    let fdb=tmp.dir.join("Backup-20261212-090000.fdb");
+    fs::write(&fdb,&raw).unwrap();
+    let zipped=tmp.dir.join("Backup-20261212-100000.zip");
+    write_stored_zip(&zipped,"Backup.fdb",&raw);
+    let out_fdb=tmp.dir.join("from-fdb.csv");
+    assert_eq!(export(&fdb,&out_fdb,8,&Span::default(),None,Lang::Zh).unwrap(),1);
+    let out_zip=tmp.dir.join("from-zip.csv");
+    assert_eq!(export(&zipped,&out_zip,8,&Span::default(),None,Lang::Zh).unwrap(),1);
+    assert_eq!(fs::read(&out_fdb).unwrap(),fs::read(&out_zip).unwrap());
+    // Directory input picks the newer ZIP here; removing it picks the raw FDB.
+    assert_eq!(resolve_input_path(&tmp.dir).unwrap(),zipped);
+    fs::remove_file(&zipped).unwrap();
+    assert_eq!(resolve_input_path(&tmp.dir).unwrap(),fdb);
+ }
+ #[test] fn nested_zip_gets_clear_error(){
+    let tmp=temp_fdb().unwrap();
+    let inner=tmp.dir.join("inner.zip");
+    write_stored_zip(&inner,"Backup.fdb",b"not a real fdb");
+    let outer=tmp.dir.join("outer.zip");
+    write_stored_zip(&outer,"inner.zip",&fs::read(&inner).unwrap());
+    let e=match unzip_fdb(&outer){Err(e)=>e.to_string(),Ok(_)=>panic!("expected nested ZIP error")};
+    assert!(e.contains("nested ZIP")&&e.contains("unzip one level"),"{e}");
+    let out=tmp.dir.join("nested.csv");
+    assert!(export(&outer,&out,8,&Span::default(),None,Lang::Zh).is_err());
+    assert!(!out.exists());
  }
  #[test] fn default_folder_config_roundtrip_preserves_unc(){
     let tmp=temp_fdb().unwrap();

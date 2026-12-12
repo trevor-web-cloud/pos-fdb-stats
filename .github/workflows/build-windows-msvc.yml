@@ -27,7 +27,7 @@ jobs:
         run: |
           $out = & .\target\x86_64-pc-windows-msvc\release\pos-fdb-stats.exe --version | Out-String
           Write-Output $out
-          if ($out -notmatch '0\.21') { throw "--version output did not contain 0.21: [$out]" }
+          if ($out -notmatch '0\.22') { throw "--version output did not contain 0.22: [$out]" }
 
       - name: Upload exe artifact
         uses: actions/upload-artifact@v4

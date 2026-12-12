@@ -1,4 +1,4 @@
-# POS2000 FDB Backup Statistics Exporter 0.21 (Rust)
+# POS2000 FDB Backup Statistics Exporter 0.22 (Rust)
 
 A narrow, read-only exporter for POS2000 Firebird backups. It parses a
 completed, unchanging backup file directly — no Firebird service, account,
@@ -6,7 +6,8 @@ or password is needed. It never modifies the input and never overwrites an
 existing output.
 
 - Input: a complete backup `.fdb`, a ZIP containing exactly one `.fdb`,
-  or a folder (local or SMB UNC) whose latest ZIP is read automatically.
+  or a folder (local or SMB UNC) whose latest ZIP or FDB backup is
+  read automatically.
   Do not use a database file that is still running.
 - Output: one UTF-8 BOM CSV row per ProcessID 3 profile.
 - Dependencies are pinned and vendored in the source release; an offline
@@ -82,8 +83,10 @@ separate sample first.
 ## ZIP limits
 
 Only one non-encrypted, intact `.fdb` is read; Stored and Deflate are
-supported. CPD files, nested ZIPs, multiple `.fdb` files, and damaged
-files are rejected. The ZIP and the extracted `.fdb` are each limited to
+supported. CPD files, nested ZIPs (compressed twice), multiple `.fdb`
+files, and damaged files are rejected; a nested ZIP produces a clear
+error telling you to unzip one level or select the original `.fdb` / a
+ZIP containing exactly one `.fdb`. The ZIP and the extracted `.fdb` are each limited to
 2 GiB. The program streams an FDB copy into the local temp directory,
 verifies the ZIP CRC, and cleans the copy up when done. Leave at least
 the extracted FDB size free on the temp disk; the full backup for this
@@ -95,16 +98,19 @@ is made.
 
 Double-click the Windows x64 GUI `.exe`; no PowerShell is needed.
 
-Default folder and latest ZIP (0.21): put
+Default folder and latest backup (0.21, extended in 0.22): put
 `pos-fdb-stats.config.txt` next to the exe with, for example,
 `DefaultFolder=\\NAS\Share\POS2000` (a local folder also works; UNC paths
 are stored verbatim). On startup the GUI scans that folder, preselects the
-latest ZIP (watcher-style `-YYYYMMDD-HHMMSS.zip` names sort by the embedded
-timestamp; other ZIPs fall back to modification time; `.tmp-*` partials are
-ignored), and shows its filename in the status line. The backup picker also
+latest backup — both `.zip` (compressed once, containing one `.fdb`) and
+raw `.fdb` files are considered, and the newest overall wins
+(watcher-style `-YYYYMMDD-HHMMSS` names sort by the embedded timestamp for
+either extension; other names fall back to modification time; `.tmp-*`
+partials are ignored) — and shows its filename and type (raw FDB or ZIP)
+in the status line. The backup picker also
 opens in that folder. Picking a backup manually updates `DefaultFolder` to
 that file's folder, so the next launch remembers it. If the folder is
-missing, unreadable, offline, or has no ZIP, the input stays blank and a
+missing, unreadable, offline, or has no ZIP/FDB, the input stays blank and a
 status note asks you to choose manually; the program does not crash. Note:
 scanning an offline SMB folder at startup can delay the window opening by
 the Windows network timeout. The backup is only read; CSV and chart output
@@ -176,6 +182,24 @@ verified on real Windows 11 hardware on 2026-12-11 (all passed).
   still extracted to a local temp copy). CSV/chart output remains
   local-only and still refuses to overwrite.
 - Parser, CSV columns, and calculations are unchanged.
+
+## What changed in 0.22 (CSV columns and calculations unchanged)
+
+- Latest-backup selection now considers both raw `.fdb` files and
+  once-compressed `.zip` files (containing exactly one `.fdb`): GUI
+  startup preselection from `DefaultFolder` and CLI folder input pick the
+  newest overall, by embedded `-YYYYMMDD-HHMMSS` timestamp for either
+  extension, otherwise by modification time. `.tmp-*` partials, other
+  extensions, and directories are ignored. CLI folder input prints
+  `Latest backup selected: ... (raw FDB)` or `(ZIP containing one FDB)`;
+  the GUI status line shows the preselected filename and type.
+- Direct reading of a raw `.fdb` and of a once-compressed ZIP works via
+  GUI preselect, GUI manual pick, CLI file input, and CLI folder input.
+- A nested ZIP (compressed twice) is not read recursively; it now fails
+  with a clear message to unzip one level or select the original `.fdb`
+  / a ZIP containing exactly one `.fdb`.
+- `DefaultFolder` config format is unchanged; 0.21 config files keep
+  working. Parser, CSV columns, and calculations are unchanged.
 
 De-identification (GitHub edition, 2026-12-11): the internal database
 filename was replaced with the generic example `Backup`, example paths

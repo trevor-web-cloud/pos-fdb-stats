@@ -1,4 +1,4 @@
-use super::{invalid, latest_zip_in_folder, read_default_folder, save_default_folder, Lang, UiRequest};
+use super::{invalid, latest_backup_in_folder, read_default_folder, save_default_folder, Lang, UiRequest};
 use std::{
     cell::RefCell, ffi::{OsStr, OsString}, io, mem::size_of, os::windows::ffi::{OsStrExt, OsStringExt},
     path::{Path,PathBuf}, ptr::{null, null_mut}, sync::mpsc::{self, Receiver, TryRecvError}, thread,
@@ -60,7 +60,9 @@ fn tr(lang:Lang,key:&str)->&str{match key{
     "開始匯出"=>lang.s("開始匯出","Export","Export starten"),
     "開啟上次厚度圖"=>lang.s("開啟上次厚度圖","Open last chart","Letztes Diagramm"),
     "已預選最新備份："=>lang.s("已預選最新備份：","Latest backup preselected: ","Neueste Sicherung vorausgewählt: "),
-    "預設資料夾無法讀取或沒有 ZIP，請手動選擇備份。"=>lang.s("預設資料夾無法讀取或沒有 ZIP，請手動選擇備份。","The default folder could not be read or has no ZIP. Choose a backup manually.","Der Standardordner ist nicht lesbar oder enthält kein ZIP. Wählen Sie eine Sicherung manuell."),
+    "預設資料夾無法讀取或沒有 ZIP／FDB，請手動選擇備份。"=>lang.s("預設資料夾無法讀取或沒有 ZIP／FDB，請手動選擇備份。","The default folder could not be read or has no ZIP/FDB. Choose a backup manually.","Der Standardordner ist nicht lesbar oder enthält kein ZIP/FDB. Wählen Sie eine Sicherung manuell."),
+    "（原始 FDB）"=>lang.s("（原始 FDB）"," (raw FDB)"," (rohe FDB)"),
+    "（ZIP，內含一份 FDB）"=>lang.s("（ZIP，內含一份 FDB）"," (ZIP containing one FDB)"," (ZIP mit einer FDB)"),
     "無法更新預設資料夾設定，但可繼續匯出。"=>lang.s("無法更新預設資料夾設定，但可繼續匯出。","Could not update the default-folder setting, but export can continue.","Die Standardordner-Einstellung konnte nicht aktualisiert werden; der Export kann fortgesetzt werden."),
     "尚未開始。程式只讀取本機備份，不會連線至任何系統。"=>lang.s("尚未開始。程式只讀取本機備份，不會連線至任何系統。","Ready. Reads a local backup only; no system connection.","Bereit. Liest nur eine lokale Sicherung; keine Systemverbindung."),
     "選擇 CSV 儲存位置"=>lang.s("選擇 CSV 儲存位置","Choose where to save the CSV","Speicherort für CSV auswählen"),
@@ -102,9 +104,12 @@ fn startup_status(lang:Lang,app:&App)->String{
     if let Some(path)=&app.preselected_latest{
         let name=path.file_name().map(|n|n.to_string_lossy().into_owned())
             .unwrap_or_else(||path.display().to_string());
-        format!("{}{name}",tr(lang,"已預選最新備份："))
+        let kind=if path.extension().and_then(|x|x.to_str()).unwrap_or("").eq_ignore_ascii_case("fdb"){
+            tr(lang,"（原始 FDB）")
+        }else{tr(lang,"（ZIP，內含一份 FDB）")};
+        format!("{}{name}{kind}",tr(lang,"已預選最新備份："))
     }else if app.default_folder_unavailable{
-        tr(lang,"預設資料夾無法讀取或沒有 ZIP，請手動選擇備份。").to_owned()
+        tr(lang,"預設資料夾無法讀取或沒有 ZIP／FDB，請手動選擇備份。").to_owned()
     }else{
         tr(lang,"尚未開始。程式只讀取本機備份，不會連線至任何系統。").to_owned()
     }
@@ -114,7 +119,7 @@ unsafe fn initialize_default_folder(){
     let mut preselected=None;
     let mut unavailable=false;
     if let Some(folder)=&folder{
-        match latest_zip_in_folder(folder){
+        match latest_backup_in_folder(folder){
             Ok(path)=>preselected=Some(path),
             Err(_)=>unavailable=true,
         }
