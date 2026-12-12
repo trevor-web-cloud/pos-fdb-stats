@@ -1,12 +1,13 @@
-# POS2000 FDB Backup Statistics Exporter 0.20 (Rust)
+# POS2000 FDB Backup Statistics Exporter 0.21 (Rust)
 
 A narrow, read-only exporter for POS2000 Firebird backups. It parses a
 completed, unchanging backup file directly — no Firebird service, account,
 or password is needed. It never modifies the input and never overwrites an
 existing output.
 
-- Input: a complete backup `.fdb` on a spare computer, or a ZIP containing
-  exactly one `.fdb`. Do not use a database file that is still running.
+- Input: a complete backup `.fdb`, a ZIP containing exactly one `.fdb`,
+  or a folder (local or SMB UNC) whose latest ZIP is read automatically.
+  Do not use a database file that is still running.
 - Output: one UTF-8 BOM CSV row per ProcessID 3 profile.
 - Dependencies are pinned and vendored in the source release; an offline
   build needs no network.
@@ -92,7 +93,25 @@ is made.
 
 ## GUI version
 
-Double-click the Windows x64 GUI `.exe`; no PowerShell is needed. Choose
+Double-click the Windows x64 GUI `.exe`; no PowerShell is needed.
+
+Default folder and latest ZIP (0.21): put
+`pos-fdb-stats.config.txt` next to the exe with, for example,
+`DefaultFolder=\\NAS\Share\POS2000` (a local folder also works; UNC paths
+are stored verbatim). On startup the GUI scans that folder, preselects the
+latest ZIP (watcher-style `-YYYYMMDD-HHMMSS.zip` names sort by the embedded
+timestamp; other ZIPs fall back to modification time; `.tmp-*` partials are
+ignored), and shows its filename in the status line. The backup picker also
+opens in that folder. Picking a backup manually updates `DefaultFolder` to
+that file's folder, so the next launch remembers it. If the folder is
+missing, unreadable, offline, or has no ZIP, the input stays blank and a
+status note asks you to choose manually; the program does not crash. Note:
+scanning an offline SMB folder at startup can delay the window opening by
+the Windows network timeout. The backup is only read; CSV and chart output
+must still be local paths. No SMB password is stored — Windows must already
+be signed in to the share.
+
+Choose
 the language (Traditional Chinese / English / Deutsch) from "Language".
 The system buttons in the native Windows open / save dialogs follow the
 Windows display language. The program UI, the default language of a new
@@ -142,6 +161,21 @@ verified on real Windows 11 hardware on 2026-12-11 (all passed).
   toolchain instead of a MinGW cross-compile.
 - No code or logic change from 0.19. CSV columns and calculations are
   unchanged.
+
+## What changed in 0.21 (CSV columns and calculations unchanged)
+
+- Default folder: `pos-fdb-stats.config.txt` next to the exe holds
+  `DefaultFolder=<path>` (local or SMB UNC, stored verbatim). The GUI
+  preselects the latest ZIP in that folder at startup, the backup picker
+  opens there, and picking a backup manually remembers its folder.
+- CLI: a folder input (local or SMB UNC) resolves to the latest ZIP in
+  that folder and prints `Latest ZIP selected: ...`. Latest means the
+  newest embedded `-YYYYMMDD-HHMMSS` timestamp, falling back to
+  modification time for other ZIP names; `.tmp-*` partials are ignored.
+- Backup input may now be read from an SMB UNC path (read-only; a ZIP is
+  still extracted to a local temp copy). CSV/chart output remains
+  local-only and still refuses to overwrite.
+- Parser, CSV columns, and calculations are unchanged.
 
 De-identification (GitHub edition, 2026-12-11): the internal database
 filename was replaced with the generic example `Backup`, example paths

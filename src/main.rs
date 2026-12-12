@@ -13,6 +13,128 @@ use std::{
 };
 const PACKAGE_VERSION: &str = env!("CARGO_PKG_VERSION");
 fn release_version()->&'static str { PACKAGE_VERSION.strip_suffix(".0").unwrap_or(PACKAGE_VERSION) }
+#[cfg(any(windows,test))]
+const CONFIG_FILE_NAME: &str = "pos-fdb-stats.config.txt";
+#[cfg(any(windows,test))]
+fn config_path()->Option<PathBuf>{
+    env::current_exe().ok()?.parent().map(|dir|dir.join(CONFIG_FILE_NAME))
+}
+#[cfg(any(windows,test))]
+fn parse_default_folder_config(text:&str)->Option<PathBuf>{
+    for line in text.lines(){
+        let line=line.trim();
+        if line.is_empty()||line.starts_with('#')||line.starts_with(';'){continue;}
+        let Some((key,value))=line.split_once('=')else{continue};
+        if !key.trim().eq_ignore_ascii_case("DefaultFolder"){continue;}
+        let value=value.trim().trim_matches('"').trim();
+        if !value.is_empty(){return Some(PathBuf::from(value));}
+    }
+    None
+}
+#[cfg(any(windows,test))]
+fn read_default_folder_from(path:&Path)->Option<PathBuf>{
+    parse_default_folder_config(&fs::read_to_string(path).ok()?)
+}
+#[cfg(any(windows,test))]
+fn read_default_folder()->Option<PathBuf>{
+    read_default_folder_from(&config_path()?)
+}
+#[cfg(any(windows,test))]
+fn write_default_folder_to(path:&Path,folder:&Path)->Res<()>{
+    let existing=fs::read_to_string(path).unwrap_or_default();
+    let replacement=format!("DefaultFolder={}",folder.display());
+    let mut lines:Vec<String>=Vec::new();
+    let mut replaced=false;
+    for line in existing.lines(){
+        let is_default=line.split_once('=')
+            .map(|(key,_)|key.trim().eq_ignore_ascii_case("DefaultFolder"))
+            .unwrap_or(false);
+        if is_default{
+            if !replaced{lines.push(replacement.clone());replaced=true;}
+        }else{
+            lines.push(line.to_owned());
+        }
+    }
+    if !replaced{
+        if lines.is_empty(){
+            lines.push("# POS2000 FDB Stats settings. DefaultFolder may be a local folder or an SMB UNC path.".to_owned());
+        }
+        lines.push(replacement);
+    }
+    fs::write(path,format!("{}\r\n",lines.join("\r\n")))
+}
+#[cfg(any(windows,test))]
+fn save_default_folder(folder:&Path)->Res<()>{
+    let path=config_path().ok_or_else(||invalid("could not locate the program folder for settings"))?;
+    write_default_folder_to(&path,folder)
+}
+fn embedded_zip_timestamp(name:&str)->Option<String>{
+    let stem=name.get(..name.len().checked_sub(4)?)?;
+    if !name.get(name.len()-4..)?.eq_ignore_ascii_case(".zip"){return None;}
+    let bytes=stem.as_bytes();
+    if bytes.len()<=16{return None;}
+    let stamp=&stem[stem.len()-16..];
+    let b=stamp.as_bytes();
+    if b[0]!=b'-'||b[9]!=b'-'{return None;}
+    if !b[1..9].iter().all(u8::is_ascii_digit)||!b[10..16].iter().all(u8::is_ascii_digit){return None;}
+    let year:u32=stamp[1..5].parse().ok()?;
+    let month:u32=stamp[5..7].parse().ok()?;
+    let day:u32=stamp[7..9].parse().ok()?;
+    let hour:u32=stamp[10..12].parse().ok()?;
+    let minute:u32=stamp[12..14].parse().ok()?;
+    let second:u32=stamp[14..16].parse().ok()?;
+    let leap=year%4==0&&(year%100!=0||year%400==0);
+    let day_limit=match month{2=>if leap{29}else{28},4|6|9|11=>30,1|3|5|7|8|10|12=>31,_=>0};
+    if year==0||day==0||day>day_limit||hour>23||minute>59||second>59{return None;}
+    Some(stamp[1..].to_owned())
+}
+struct ZipCandidate{
+    path:PathBuf,
+    name:String,
+    embedded:Option<String>,
+    modified:SystemTime,
+}
+fn choose_latest_zip(mut candidates:Vec<ZipCandidate>)->Option<PathBuf>{
+    candidates.sort_by(|a,b|{
+        match (&a.embedded,&b.embedded){
+            (Some(x),Some(y))=>x.cmp(y).then_with(||a.name.cmp(&b.name)),
+            (Some(_),None)=>std::cmp::Ordering::Greater,
+            (None,Some(_))=>std::cmp::Ordering::Less,
+            (None,None)=>a.modified.cmp(&b.modified).then_with(||a.name.cmp(&b.name)),
+        }
+    });
+    candidates.pop().map(|candidate|candidate.path)
+}
+fn latest_zip_in_folder(folder:&Path)->Res<PathBuf>{
+    let entries=fs::read_dir(folder)
+        .map_err(|e|invalid(format!("could not read default folder {}: {e}",folder.display())))?;
+    let mut candidates=Vec::new();
+    for entry in entries.flatten(){
+        let path=entry.path();
+        let Ok(metadata)=fs::metadata(&path)else{continue};
+        if !metadata.is_file(){continue;}
+        let name=entry.file_name().to_string_lossy().into_owned();
+        let lower=name.to_ascii_lowercase();
+        if lower.contains(".tmp-")||lower.starts_with(".tmp-"){continue;}
+        if !lower.ends_with(".zip"){continue;}
+        candidates.push(ZipCandidate{
+            embedded:embedded_zip_timestamp(&name),
+            modified:metadata.modified().unwrap_or(UNIX_EPOCH),
+            path,
+            name,
+        });
+    }
+    choose_latest_zip(candidates)
+        .ok_or_else(||invalid(format!("no ZIP backup found in folder {}",folder.display())))
+}
+fn resolve_input_path(input:&Path)->Res<PathBuf>{
+    reject_url(input)?;
+    if input.is_dir(){
+        latest_zip_in_folder(input)
+    }else{
+        Ok(input.to_path_buf())
+    }
+}
 const PAGE: usize = 8192;
 const HREL: u16 = 133;
 const PREL: u16 = 134;
@@ -132,7 +254,7 @@ fn read_db(input:&Path)->Res<Snapshot>{
     let before=file.metadata()?;
     let size=before.len();
     if !before.is_file() || size < PAGE as u64 || size%(PAGE as u64)!=0 || size>8*1024*1024*1024 {
-        return Err(invalid("input must be a complete local backup file with a page-aligned size (maximum 8 GiB)"));
+        return Err(invalid("input must be a complete backup file with a page-aligned size (maximum 8 GiB)"));
     }
     let total=size/PAGE as u64;
     let mut br=BufReader::with_capacity(256*1024,file);
@@ -336,7 +458,7 @@ fn is_fdb_member(name:&str)->bool{
 fn unzip_fdb(path:&Path)->Res<TempFdb>{
     let source=File::open(path)?;
     let old=source.metadata()?;
-    if !old.is_file()||old.len()>MAX_ZIP_BYTES{return Err(invalid("ZIP must be a local file of at most 2 GiB"));}
+    if !old.is_file()||old.len()>MAX_ZIP_BYTES{return Err(invalid("ZIP must be a file of at most 2 GiB"));}
     let mut ar=zip::ZipArchive::new(BufReader::new(&source))
         .map_err(|e|invalid(format!("invalid or unsupported ZIP: {e}")))?;
     if ar.len()==0||ar.len()>64{return Err(invalid("ZIP must contain 1 to 64 entries with exactly one .fdb file"));}
@@ -388,12 +510,12 @@ fn export(input:&Path, output:&Path,offset:i32,span:&Span,chart:Option<&Path>,la
     let ext=input.extension().and_then(|x|x.to_str()).unwrap_or("");
     let zipped=ext.eq_ignore_ascii_case("zip");
     if !zipped&&!ext.eq_ignore_ascii_case("fdb") {
-        return Err(invalid("input must be a local .fdb backup or a .zip containing one .fdb"));
+        return Err(invalid("input must be a .fdb backup or a .zip containing one .fdb"));
     }
     if !output.extension().and_then(|x|x.to_str()).unwrap_or("").eq_ignore_ascii_case("csv") {
         return Err(invalid("output extension must be .csv"));
     }
-    reject_nonlocal(input)?;
+    reject_url(input)?;
     reject_nonlocal(output)?;
     if output.try_exists()?{return Err(io::Error::new(io::ErrorKind::AlreadyExists,"refusing to overwrite output"));}
     let unpacked=if zipped{Some(unzip_fdb(input)?)}else{None};
@@ -442,6 +564,12 @@ fn export(input:&Path, output:&Path,offset:i32,span:&Span,chart:Option<&Path>,la
     eprintln!("omitted_detail=non_primary={} header_out_of_range={} header_process_other={} profile_format={} layout=ODS-11.1/8192/HREL-133/PREL-134/A,100/360",o.non_primary,o.header_out_of_range,o.header_process_other,o.profile_format);
     Ok(rows.len())
 }
+fn reject_url(p:&Path)->Res<()>{
+    if p.to_string_lossy().contains("://"){
+        return Err(invalid("only file and SMB folder paths are accepted"));
+    }
+    Ok(())
+}
 fn reject_nonlocal(p:&Path)->Res<()>{
     let text=p.to_string_lossy();
     if text.starts_with("\\\\")||text.starts_with("//")||text.contains("://"){
@@ -454,7 +582,7 @@ fn offset_value(raw:&OsString)->Res<i32>{
     if !(-14..=14).contains(&n){return Err(invalid("UTC offset must be -14 to +14 hours"));}
     Ok(n)
 }
-const USAGE:&str="pos-fdb-stats [--utc-offset-hours N] [--from TIME] [--until TIME] [--chart NEW.html] [--language zh-TW|en|de] <completed-local-backup.fdb-or.zip> <new-output.csv>\nSource timestamps are UTC+0. Filter uses configured UTC+X (default UTC+8); --from inclusive, --until exclusive. Dates mean 00:00:00.";
+const USAGE:&str="pos-fdb-stats [--utc-offset-hours N] [--from TIME] [--until TIME] [--chart NEW.html] [--language zh-TW|en|de] <completed-backup.fdb-or.zip-or-folder> <new-output.csv>\nIf the input is a folder (local or SMB UNC), the latest ZIP in that folder is read. Source timestamps are UTC+0. Filter uses configured UTC+X (default UTC+8); --from inclusive, --until exclusive. Dates mean 00:00:00.";
 fn run(args:Vec<OsString>)->Res<()>{
     if args.len()==1 && args[0]=="--version"{println!("POS2000 FDB Stats {}",release_version());return Ok(());}
     if args.len()==1 && (args[0]=="--help" || args[0]=="-h"){println!("{USAGE}");return Ok(());}
@@ -476,7 +604,9 @@ fn run(args:Vec<OsString>)->Res<()>{
         }
     }
     if pos.len()!=2{return Err(invalid(USAGE));}
-    export(&pos[0],&pos[1],off.unwrap_or(8),&span,chart.as_deref(),lang.unwrap_or_default())?;
+    let input=resolve_input_path(&pos[0])?;
+    if input!=pos[0]{println!("Latest ZIP selected: {}",input.display());}
+    export(&input,&pos[1],off.unwrap_or(8),&span,chart.as_deref(),lang.unwrap_or_default())?;
     Ok(())
 }
 #[cfg(any(windows,test))]
@@ -503,7 +633,8 @@ impl UiRequest {
         self
     }
     fn execute(&self)->Res<usize>{
-        export(&self.input,&self.output,self.offset,&self.span,self.chart.as_deref(),self.lang)
+        let input=resolve_input_path(&self.input)?;
+        export(&input,&self.output,self.offset,&self.span,self.chart.as_deref(),self.lang)
     }
 }
 fn main(){
@@ -608,6 +739,62 @@ mod tests{
  }
  #[test] fn rejects_other_ods(){
     let p=[0_u8;PAGE];assert!(!is_our_ods(&p));
+ }
+ #[test] fn latest_zip_pattern_timestamp_beats_mtime(){
+    let older_pattern_newer_mtime=ZipCandidate{
+        path:"Backup-20261211-090000.zip".into(),
+        name:"Backup-20261211-090000.zip".into(),
+        embedded:embedded_zip_timestamp("Backup-20261211-090000.zip"),
+        modified:UNIX_EPOCH+std::time::Duration::from_secs(200),
+    };
+    let newer_pattern_older_mtime=ZipCandidate{
+        path:"Backup-20261212-090000.zip".into(),
+        name:"Backup-20261212-090000.zip".into(),
+        embedded:embedded_zip_timestamp("Backup-20261212-090000.zip"),
+        modified:UNIX_EPOCH+std::time::Duration::from_secs(100),
+    };
+    assert_eq!(choose_latest_zip(vec![older_pattern_newer_mtime,newer_pattern_older_mtime]),
+        Some(PathBuf::from("Backup-20261212-090000.zip")));
+    assert_eq!(embedded_zip_timestamp("Backup-20261312-090000.zip"),None);
+    assert_eq!(embedded_zip_timestamp("Backup-20261212-246000.zip"),None);
+ }
+ #[test] fn latest_zip_mtime_fallback_and_filename_tiebreak(){
+    let candidate=|name:&str,secs:u64|ZipCandidate{
+        path:name.into(),name:name.into(),embedded:embedded_zip_timestamp(name),
+        modified:UNIX_EPOCH+std::time::Duration::from_secs(secs),
+    };
+    assert_eq!(choose_latest_zip(vec![candidate("a.zip",100),candidate("b.zip",200)]),
+        Some(PathBuf::from("b.zip")));
+    assert_eq!(choose_latest_zip(vec![candidate("a.zip",100),candidate("b.zip",100)]),
+        Some(PathBuf::from("b.zip")));
+ }
+ #[test] fn latest_zip_folder_ignores_tmp_non_zip_and_directories(){
+    let tmp=temp_fdb().unwrap();
+    fs::write(tmp.dir.join("Backup-20261211-090000.zip"),b"old").unwrap();
+    fs::write(tmp.dir.join("Backup-20261212-090000.ZIP"),b"new").unwrap();
+    fs::write(tmp.dir.join("Backup-20261213-090000.zip.tmp-123"),b"partial").unwrap();
+    fs::write(tmp.dir.join("Backup-20261214-090000.txt"),b"not zip").unwrap();
+    fs::create_dir(tmp.dir.join("Backup-20261215-090000.zip")).unwrap();
+    assert_eq!(latest_zip_in_folder(&tmp.dir).unwrap(),
+        tmp.dir.join("Backup-20261212-090000.ZIP"));
+    assert_eq!(resolve_input_path(&tmp.dir).unwrap(),
+        tmp.dir.join("Backup-20261212-090000.ZIP"));
+    let empty=temp_fdb().unwrap();
+    assert!(latest_zip_in_folder(&empty.dir).is_err());
+ }
+ #[test] fn default_folder_config_roundtrip_preserves_unc(){
+    let tmp=temp_fdb().unwrap();
+    let config=tmp.dir.join(CONFIG_FILE_NAME);
+    fs::write(&config,"# keep this\r\nOther=value\r\n").unwrap();
+    let unc=PathBuf::from(r"\\NAS\Share\POS2000");
+    write_default_folder_to(&config,&unc).unwrap();
+    assert_eq!(read_default_folder_from(&config),Some(unc));
+    let text=fs::read_to_string(&config).unwrap();
+    assert!(text.contains("# keep this")&&text.contains("Other=value"));
+    assert!(text.contains(r"DefaultFolder=\\NAS\Share\POS2000"));
+    assert_eq!(parse_default_folder_config("DefaultFolder = D:\\Backup\\Input\n"),
+        Some(PathBuf::from(r"D:\Backup\Input")));
+    assert_eq!(parse_default_folder_config("# none\nDefaultFolder=\n"),None);
  }
  // --- 0.19 synthetic fixture: a minimal valid ODS 11.1 file, built in-memory.
  // 0.18's real-backup test was env-gated and silently skipped without

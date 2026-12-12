@@ -1,7 +1,7 @@
-POS2000｜FDB 備份統計匯出器 0.20（Rust）
+POS2000｜FDB 備份統計匯出器 0.21（Rust）
 ================================================
-畫面與發行檔標示 0.20；Cargo 套件版本為 0.20.0（完整三段版號），兩者是同一版。
-輸入：完整、已停止變動、放在備用電腦上的備份 .fdb，或只含一份 .fdb 的 ZIP。
+畫面與發行檔標示 0.21；Cargo 套件版本為 0.21.0（完整三段版號），兩者是同一版。
+輸入：完整、已停止變動的備份 .fdb、只含一份 .fdb 的 ZIP，或資料夾（本機或 SMB UNC，自動讀取其中最新一個 ZIP）。
 輸出：一條 ProcessID 3 輪廓一列的 UTF-8 BOM CSV。不要用運行中的資料庫檔。
 套件內有固定依賴與 Cargo Vendor；離線編譯不需要網路。不需要 Firebird 服務、帳號或密碼。不修改輸入、不覆蓋既有輸出。
 
@@ -37,7 +37,15 @@ ZIP 與解開的 FDB 各上限 2 GiB。程式在本機暫存目錄串流建立 F
 暫存磁碟請留出至少 ZIP 內 FDB 解開後的大小；例如這份完整備份需要約 424 MB（另加 CSV/HTML 輸出空間）。
 若原本資料就是 .fdb，仍可直接傳 .fdb，不建立解壓副本。
 
-視窗版操作：雙擊 Windows x64 GUI .exe；不必打 PowerShell。由「語言」選繁體中文／English／Deutsch。
+視窗版操作：雙擊 Windows x64 GUI .exe；不必打 PowerShell。
+預設資料夾與最新 ZIP（0.21）：在 exe 旁放 pos-fdb-stats.config.txt，內容例如
+DefaultFolder=\\NAS\Share\POS2000（本機資料夾亦可，UNC 路徑原樣保存）。開啟程式時會掃描該資料夾，
+預選最新一個 ZIP（-YYYYMMDD-HHMMSS.zip 依檔名時間排序，其他 ZIP 依修改時間，.tmp-* 暫存檔忽略），
+狀態列會顯示檔名；選擇備份的視窗也直接開在該資料夾。手動選過備份後，DefaultFolder 會更新為該檔所在資料夾，
+下次開啟自動記住。資料夾不存在、無法讀取、離線或沒有 ZIP 時，輸入欄留空並在狀態列提示手動選擇，不會當掉。
+注意：預設資料夾是離線的 SMB 分享時，開啟視窗可能被 Windows 網路逾時延遲。備份只讀取不寫入；
+CSV 與圖表輸出仍須是本機路徑。不保存 SMB 密碼，Windows 須已登入該分享。
+由「語言」選繁體中文／English／Deutsch。
 原廠 Windows 開檔／另存視窗的系統按鈕會跟隨 Windows 本身的顯示語言。
 程式介面、新輸出 HTML 的預設語言、預設 CSV 和圖表檔名跟著程式選擇。新 HTML 也可自行切換語言。
 自訂檔名與已輸出檔案不會被重新命名；切換語言不會改變原始資料、CSV 欄名或數字。
@@ -58,5 +66,13 @@ ZIP 與解開的 FDB 各上限 2 GiB。程式在本機暫存目錄串流建立 F
 0.20 變更（CSV 欄位與數值計算不變）：
 - Windows 執行檔改由 GitHub Actions 以 MSVC 工具鏈編譯（windows-latest，目標 x86_64-pc-windows-msvc），取代 MinGW 交叉編譯。
 - 相對 0.19 無程式碼／邏輯變更；CSV 欄位與數值計算不變。
+
+0.21 變更（CSV 欄位與數值計算不變）：
+- 預設資料夾：exe 旁 pos-fdb-stats.config.txt 的 DefaultFolder=<路徑>（本機或 SMB UNC，原樣保存）。
+  GUI 開啟時預選該資料夾最新 ZIP、選檔視窗開在該資料夾、手動選檔後記住其資料夾。
+- 命令列：輸入資料夾（本機或 SMB UNC）會自動讀取其中最新 ZIP 並印出 Latest ZIP selected: ...。
+  最新定義為檔名 -YYYYMMDD-HHMMSS 時間最新者，其他 ZIP 依修改時間；.tmp-* 暫存檔忽略。
+- 備份輸入可自 SMB UNC 路徑唯讀讀取（ZIP 仍解到本機暫存）；CSV／圖表輸出維持本機路徑且不覆蓋。
+- 解析器、CSV 欄位與數值計算不變。
 
 去識別化（GitHub 版，2026-12-11）：內部資料庫檔名改為通用範例 Backup、範例路徑改為 D:\Backup、GUI 文案移除特定系統名稱；表名等為解析必需的位元組簽名，無法去除。CSV 欄位與數值計算不變。

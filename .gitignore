@@ -13,6 +13,7 @@
 
 # Local test fixtures / baselines (real backup data must never enter git)
 POS_FDB_TEST_BACKUP
+pos-fdb-stats.config.txt
 *.bak
 
 # OS / editor

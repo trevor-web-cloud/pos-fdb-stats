@@ -1,7 +1,7 @@
-use super::{invalid, Lang, UiRequest};
+use super::{invalid, latest_zip_in_folder, read_default_folder, save_default_folder, Lang, UiRequest};
 use std::{
     cell::RefCell, ffi::{OsStr, OsString}, io, mem::size_of, os::windows::ffi::{OsStrExt, OsStringExt},
-    path::PathBuf, ptr::{null, null_mut}, sync::mpsc::{self, Receiver, TryRecvError}, thread,
+    path::{Path,PathBuf}, ptr::{null, null_mut}, sync::mpsc::{self, Receiver, TryRecvError}, thread,
 };
 use windows_sys::Win32::{
     Foundation::{HINSTANCE, HWND, LPARAM, LRESULT, SYSTEMTIME, WPARAM},
@@ -37,7 +37,7 @@ struct Widgets {
     labels:Vec<(HWND,&'static str)>,
 }
 #[derive(Default)]
-struct App{w:Widgets,receiver:Option<Receiver<Outcome>>,last_chart:Option<PathBuf>,lang:Lang}
+struct App{w:Widgets,receiver:Option<Receiver<Outcome>>,last_chart:Option<PathBuf>,lang:Lang,default_folder:Option<PathBuf>,preselected_latest:Option<PathBuf>,default_folder_unavailable:bool}
 thread_local!{static APP:RefCell<App>=RefCell::new(App::default());}
 fn caption(lang:Lang)->String{
     let name=lang.s("POS2000 膜厚備份匯出","POS2000 Thickness Backup Export","POS2000 Dickenexport aus Sicherung");
@@ -59,6 +59,9 @@ fn tr(lang:Lang,key:&str)->&str{match key{
     "同時輸出互動厚度圖（HTML）"=>lang.s("同時輸出互動厚度圖（HTML）","Also export interactive thickness chart (HTML)","Interaktives Dickendiagramm zusätzlich exportieren (HTML)"),
     "開始匯出"=>lang.s("開始匯出","Export","Export starten"),
     "開啟上次厚度圖"=>lang.s("開啟上次厚度圖","Open last chart","Letztes Diagramm"),
+    "已預選最新備份："=>lang.s("已預選最新備份：","Latest backup preselected: ","Neueste Sicherung vorausgewählt: "),
+    "預設資料夾無法讀取或沒有 ZIP，請手動選擇備份。"=>lang.s("預設資料夾無法讀取或沒有 ZIP，請手動選擇備份。","The default folder could not be read or has no ZIP. Choose a backup manually.","Der Standardordner ist nicht lesbar oder enthält kein ZIP. Wählen Sie eine Sicherung manuell."),
+    "無法更新預設資料夾設定，但可繼續匯出。"=>lang.s("無法更新預設資料夾設定，但可繼續匯出。","Could not update the default-folder setting, but export can continue.","Die Standardordner-Einstellung konnte nicht aktualisiert werden; der Export kann fortgesetzt werden."),
     "尚未開始。程式只讀取本機備份，不會連線至任何系統。"=>lang.s("尚未開始。程式只讀取本機備份，不會連線至任何系統。","Ready. Reads a local backup only; no system connection.","Bereit. Liest nur eine lokale Sicherung; keine Systemverbindung."),
     "選擇 CSV 儲存位置"=>lang.s("選擇 CSV 儲存位置","Choose where to save the CSV","Speicherort für CSV auswählen"),
     "選擇 POS2000 備份檔"=>lang.s("選擇 POS2000 備份檔","Choose a POS2000 backup","POS2000-Sicherung auswählen"),
@@ -95,6 +98,37 @@ fn tr(lang:Lang,key:&str)->&str{match key{
     _=>key,
 }}
 fn lang_now()->Lang{APP.with(|a|a.borrow().lang)}
+fn startup_status(lang:Lang,app:&App)->String{
+    if let Some(path)=&app.preselected_latest{
+        let name=path.file_name().map(|n|n.to_string_lossy().into_owned())
+            .unwrap_or_else(||path.display().to_string());
+        format!("{}{name}",tr(lang,"已預選最新備份："))
+    }else if app.default_folder_unavailable{
+        tr(lang,"預設資料夾無法讀取或沒有 ZIP，請手動選擇備份。").to_owned()
+    }else{
+        tr(lang,"尚未開始。程式只讀取本機備份，不會連線至任何系統。").to_owned()
+    }
+}
+unsafe fn initialize_default_folder(){
+    let folder=read_default_folder();
+    let mut preselected=None;
+    let mut unavailable=false;
+    if let Some(folder)=&folder{
+        match latest_zip_in_folder(folder){
+            Ok(path)=>preselected=Some(path),
+            Err(_)=>unavailable=true,
+        }
+    }
+    APP.with(|a|{
+        let mut d=a.borrow_mut();
+        d.default_folder=folder;
+        d.preselected_latest=preselected;
+        d.default_folder_unavailable=unavailable;
+        if let Some(path)=&d.preselected_latest{text(d.w.src,path.as_os_str());}
+        let status=startup_status(d.lang,&d);
+        text(d.w.status,OsStr::new(&status));
+    });
+}
 fn ws(s:&str)->Vec<u16>{s.encode_utf16().chain([0]).collect()}
 fn native(s:&OsStr)->Vec<u16>{s.encode_wide().chain([0]).collect()}
 unsafe fn say(owner:HWND,title:&str,text:&str,flags:u32){
@@ -173,10 +207,11 @@ unsafe fn change_language(hwnd:HWND){
         d.lang=lang;
         for &(w,k) in &d.w.labels{text(w,OsStr::new(tr(lang,k)));}
         text(hwnd,OsStr::new(&caption(lang)));
-        text(d.w.status,OsStr::new(tr(lang,"尚未開始。程式只讀取本機備份，不會連線至任何系統。")));
+        let status=startup_status(lang,&d);
+        text(d.w.status,OsStr::new(&status));
     });
 }
-unsafe fn file_dialog(hwnd:HWND,save:bool,suggested:Option<&OsStr>)->io::Result<Option<PathBuf>>{
+unsafe fn file_dialog(hwnd:HWND,save:bool,suggested:Option<&OsStr>,initial_dir:Option<&Path>)->io::Result<Option<PathBuf>>{
     let lang=lang_now();
     let filter=ws(if save{lang.s("CSV 統計檔 (*.csv)\0*.csv\0\0","CSV file (*.csv)\0*.csv\0\0","CSV-Datei (*.csv)\0*.csv\0\0")}else{
         lang.s("POS2000 備份 (*.zip;*.fdb)\0*.zip;*.fdb\0\0","POS2000 backups (*.zip;*.fdb)\0*.zip;*.fdb\0\0","POS2000-Sicherungen (*.zip;*.fdb)\0*.zip;*.fdb\0\0")
@@ -187,8 +222,10 @@ unsafe fn file_dialog(hwnd:HWND,save:bool,suggested:Option<&OsStr>)->io::Result<
     if let Some(s)=suggested{
         let items=native(s);if items.len()<name.len(){name[..items.len()].copy_from_slice(&items);}
     }
+    let initial_dir_wide=initial_dir.map(|dir|native(dir.as_os_str()));
     let mut o=OPENFILENAMEW::default();
     o.lStructSize=size_of::<OPENFILENAMEW>() as u32;o.hwndOwner=hwnd;
+    if let Some(dir)=&initial_dir_wide{o.lpstrInitialDir=dir.as_ptr();}
     o.lpstrFilter=filter.as_ptr();o.nFilterIndex=1;o.lpstrTitle=title.as_ptr();
     o.lpstrFile=name.as_mut_ptr();o.nMaxFile=name.len() as u32;
     o.Flags=OFN_EXPLORER|OFN_NOCHANGEDIR|OFN_PATHMUSTEXIST|if save{0}else{OFN_FILEMUSTEXIST};
@@ -269,7 +306,10 @@ unsafe fn poll(hwnd:HWND){
 unsafe extern "system" fn wndproc(hwnd:HWND,msg:u32,w:WPARAM,l:LPARAM)->LRESULT{
     match msg {
         WM_CREATE=>{
-            match make(hwnd){Ok(w)=>APP.with(|a|a.borrow_mut().w=w),Err(_)=>return -1}
+            match make(hwnd){
+                Ok(w)=>{APP.with(|a|a.borrow_mut().w=w);initialize_default_folder();}
+                Err(_)=>return -1
+            }
             0
         }
         WM_COMMAND if (w&0xffff)==LANGUAGE && ((w>>16)&0xffff)==CBN_SELCHANGE as usize=>{change_language(hwnd);0}
@@ -280,16 +320,45 @@ unsafe extern "system" fn wndproc(hwnd:HWND,msg:u32,w:WPARAM,l:LPARAM)->LRESULT{
             let lang=lang_now();
             match id{
                 PICK_IN=>{
-                    match file_dialog(hwnd,false,None){
-                        Ok(Some(p))=>APP.with(|a|{let d=a.borrow();text(d.w.src,p.as_os_str());}),
+                    let initial=APP.with(|a|{
+                        let d=a.borrow();
+                        let current=PathBuf::from(value(d.w.src));
+                        current.parent().filter(|parent|!parent.as_os_str().is_empty())
+                            .map(|parent|parent.to_path_buf()).or_else(||d.default_folder.clone())
+                    });
+                    match file_dialog(hwnd,false,None,initial.as_deref()){
+                        Ok(Some(p))=>{
+                            let parent=p.parent().filter(|parent|!parent.as_os_str().is_empty())
+                                .map(|parent|parent.to_path_buf());
+                            let saved=parent.as_ref().map(|folder|save_default_folder(folder));
+                            APP.with(|a|{
+                                let mut d=a.borrow_mut();
+                                text(d.w.src,p.as_os_str());
+                                if let Some(folder)=parent{d.default_folder=Some(folder);}
+                                d.preselected_latest=None;
+                                d.default_folder_unavailable=false;
+                                let status=match saved{
+                                    Some(Err(_))=>tr(lang,"無法更新預設資料夾設定，但可繼續匯出。").to_owned(),
+                                    _=>startup_status(lang,&d),
+                                };
+                                text(d.w.status,OsStr::new(&status));
+                            });
+                        }
                         Ok(None)=>(),
                         Err(e)=>say(hwnd,tr(lang,"選擇備份"),&e.to_string(),MB_ICONERROR),
                     }
                 }
                 PICK_OUT=>{
-                    let src=APP.with(|a|PathBuf::from(value(a.borrow().w.src)));
+                    let (src,initial)=APP.with(|a|{
+                        let d=a.borrow();
+                        let src=PathBuf::from(value(d.w.src));
+                        let dst=PathBuf::from(value(d.w.dst));
+                        let initial=dst.parent().filter(|parent|!parent.as_os_str().is_empty())
+                            .map(|parent|parent.to_path_buf()).or_else(||d.default_folder.clone());
+                        (src,initial)
+                    });
                     let default=lang.default_name(&src,false);
-                    match file_dialog(hwnd,true,Some(&default)){
+                    match file_dialog(hwnd,true,Some(&default),initial.as_deref()){
                         Ok(Some(p))=>APP.with(|a|{let d=a.borrow();text(d.w.dst,p.as_os_str());}),
                         Ok(None)=>(),
                         Err(e)=>say(hwnd,tr(lang,"另存 CSV"),&e.to_string(),MB_ICONERROR),
