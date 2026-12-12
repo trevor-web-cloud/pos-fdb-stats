@@ -19,18 +19,38 @@ jobs:
       - name: cargo test
         run: cargo test --locked --target x86_64-pc-windows-msvc
 
-      - name: cargo build (release, MSVC)
+      - name: cargo build (release, MSVC, dynamic CRT)
         run: cargo build --release --locked --target x86_64-pc-windows-msvc
 
-      - name: --version smoke check on Windows
+      - name: Stage dynamic CRT exe
         shell: pwsh
         run: |
-          $out = & .\target\x86_64-pc-windows-msvc\release\pos-fdb-stats.exe --version | Out-String
-          Write-Output $out
-          if ($out -notmatch '0\.22') { throw "--version output did not contain 0.22: [$out]" }
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Copy-Item target/x86_64-pc-windows-msvc/release/pos-fdb-stats.exe dist/pos-fdb-stats-0.23-msvc.exe
 
-      - name: Upload exe artifact
+      - name: cargo build (release, MSVC, CRT static)
+        shell: pwsh
+        env:
+          RUSTFLAGS: "-C target-feature=+crt-static"
+        run: cargo build --release --locked --target x86_64-pc-windows-msvc
+
+      - name: Stage CRT-static exe
+        shell: pwsh
+        run: Copy-Item target/x86_64-pc-windows-msvc/release/pos-fdb-stats.exe dist/pos-fdb-stats-0.23-msvc-crt-static.exe
+
+      - name: --version smoke check on Windows (both variants)
+        shell: pwsh
+        run: |
+          foreach ($exe in @('.\dist\pos-fdb-stats-0.23-msvc.exe', '.\dist\pos-fdb-stats-0.23-msvc-crt-static.exe')) {
+            $out = & $exe --version | Out-String
+            Write-Output "$exe : $out"
+            if ($out -notmatch 'POS2000 FDB Stats 0\.23') { throw "--version output did not contain POS2000 FDB Stats 0.23 for ${exe}: [$out]" }
+          }
+
+      - name: Upload exe artifacts
         uses: actions/upload-artifact@v4
         with:
           name: pos-fdb-stats-msvc
-          path: target/x86_64-pc-windows-msvc/release/pos-fdb-stats.exe
+          path: |
+            dist/pos-fdb-stats-0.23-msvc.exe
+            dist/pos-fdb-stats-0.23-msvc-crt-static.exe

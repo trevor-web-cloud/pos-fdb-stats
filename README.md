@@ -1,4 +1,4 @@
-# POS2000 FDB Backup Statistics Exporter 0.22 (Rust)
+# POS2000 FDB Backup Statistics Exporter 0.23 (Rust)
 
 A narrow, read-only exporter for POS2000 Firebird backups. It parses a
 completed, unchanging backup file directly — no Firebird service, account,
@@ -12,6 +12,23 @@ existing output.
 - Output: one UTF-8 BOM CSV row per ProcessID 3 profile.
 - Dependencies are pinned and vendored in the source release; an offline
   build needs no network.
+
+## Windows exe variants (0.23): dynamic CRT and CRT-static
+
+Version 0.23 ships the same program in two MSVC build variants. The
+source code, features, CSV columns, and calculations are identical; only
+the C runtime (CRT) linkage and the file size differ:
+
+- `pos-fdb-stats-0.23-msvc.exe` — dynamic CRT. Smaller file, but it
+  needs the Microsoft Visual C++ runtime (`VCRUNTIME140.dll`) present on
+  the PC. If that runtime is missing, the program will not start.
+- `pos-fdb-stats-0.23-msvc-crt-static.exe` — CRT-static. Larger file,
+  but the runtime is built into the exe: a true single file with no
+  `VCRUNTIME140.dll` dependency. Recommended when copying the program to
+  other PCs whose installed runtimes are unknown.
+
+Both variants can coexist on the same PC. Pick one; there is no need to
+install anything for either.
 
 ## Quick start (spare Windows 11 with Rust/Cargo and MSVC Build Tools)
 
@@ -200,6 +217,18 @@ verified on real Windows 11 hardware on 2026-12-11 (all passed).
   / a ZIP containing exactly one `.fdb`.
 - `DefaultFolder` config format is unchanged; 0.21 config files keep
   working. Parser, CSV columns, and calculations are unchanged.
+
+## What changed in 0.23 (CSV columns and calculations unchanged)
+
+- Two Windows build variants from the same source: the existing dynamic
+  CRT exe (`pos-fdb-stats-0.23-msvc.exe`, needs the Visual C++ runtime)
+  and a new CRT-static exe (`pos-fdb-stats-0.23-msvc-crt-static.exe`,
+  runtime built in, no `VCRUNTIME140.dll` dependency, larger file).
+  See "Windows exe variants" above for how to choose.
+- No functional change from 0.22: default-folder latest `.zip`/`.fdb`
+  preselection, raw FDB and once-compressed ZIP reading, and the
+  nested-ZIP clear error all behave the same in both variants. Parser,
+  CSV columns, and calculations are unchanged.
 
 De-identification (GitHub edition, 2026-12-11): the internal database
 filename was replaced with the generic example `Backup`, example paths
