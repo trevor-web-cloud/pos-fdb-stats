@@ -11,7 +11,7 @@ Windows 執行檔四版本（0.24）：同一份原始碼、功能完全相同�
 - pos-fdb-stats-0.24-msvc-x86.exe：x86（32 位元）動態 CRT 版，給 32 位元 Windows，須有 Visual C++ 執行環境。
 - pos-fdb-stats-0.24-msvc-crt-static-x86.exe：x86 CRT 靜態版，給 32 位元 Windows，不依賴執行環境，建議 32 位元機器選這個。x86 版在 64 位元 Windows 也能跑，但優先用 x64 版。
 四種版本可在同一台電腦並存，選一種用即可，都不用安裝。
-相容性：Windows 10/11 已驗證；Windows 7 SP1 預期可用（exe 宣告 subsystem 6.01）但未實機驗證；Windows XP 不支援（現代 Rust/MSVC 工具鏈已放棄 XP）。
+相容性：Windows 10/11 已驗證；Windows 7／XP 不支援（Rust 標準函式庫靜態匯入 Win8/10 API：WaitOnAddress、GetSystemTimePreciseAsFileTime、ProcessPrng，宣告 subsystem 6.01 也無法在 Win7 啟動）。
 
 0.24 變更（CSV 欄位與數值計算不變）：新增 x86（32 位元）動態與 CRT 靜態兩版，與 x64 兩版同源同功能，共四版；
 0.23 的預設資料夾最新 .zip／.fdb 預選、原始 FDB 與壓縮一次 ZIP 直接讀取、巢狀 ZIP 明確錯誤，四版行為相同。

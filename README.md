@@ -44,10 +44,11 @@ All variants can coexist on the same PC. Pick one; there is no need to
 install anything for any of them.
 
 Compatibility: Windows 10/11 are verified (CI runner execution plus
-real-device acceptance of earlier versions). Windows 7 SP1 is expected
-to work — the executables declare subsystem version 6.01 — but has not
-been verified on a real Windows 7 machine. Windows XP is not supported
-(the modern Rust/MSVC toolchain no longer targets it).
+real-device acceptance of earlier versions). Windows 7 and Windows XP
+are not supported: the modern Rust standard library statically imports
+Windows 8/10 APIs (WaitOnAddress, GetSystemTimePreciseAsFileTime,
+ProcessPrng), so the executables cannot start on Windows 7 even though
+they declare subsystem version 6.01.
 
 ## Quick start (spare Windows 11 with Rust/Cargo and MSVC Build Tools)
 
@@ -242,9 +243,9 @@ verified on real Windows 11 hardware on 2026-12-11 (all passed).
 - Added 32-bit x86 builds (`i686-pc-windows-msvc`) alongside the x64
   builds, in both dynamic CRT and CRT-static forms: four exe variants
   total. See "Windows exe variants" above for how to choose.
-- All variants declare PE subsystem version 6.01 (Windows 7) for
-  compatibility; Windows 7 SP1 is expected but unverified, Windows XP
-  is not supported.
+- All variants declare PE subsystem version 6.01, but Windows 7/XP are
+  not supported: Rust std statically imports Windows 8/10 APIs
+  (WaitOnAddress, GetSystemTimePreciseAsFileTime, ProcessPrng).
 - No functional change from 0.23: default-folder latest `.zip`/`.fdb`
   preselection, raw FDB and once-compressed ZIP reading, and the
   nested-ZIP clear error all behave the same in every variant. Parser,
