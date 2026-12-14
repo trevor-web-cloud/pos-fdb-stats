@@ -1,17 +1,20 @@
-POS2000｜FDB 備份統計匯出器 0.23（Rust）
+POS2000｜FDB 備份統計匯出器 0.24（Rust）
 ================================================
-畫面與發行檔標示 0.23；Cargo 套件版本為 0.23.0（完整三段版號），兩者是同一版。
+畫面與發行檔標示 0.24；Cargo 套件版本為 0.24.0（完整三段版號），兩者是同一版。
 輸入：完整、已停止變動的備份 .fdb、只含一份 .fdb 的 ZIP，或資料夾（本機或 SMB UNC，自動讀取其中最新一個 ZIP 或 FDB 備份）。
 輸出：一條 ProcessID 3 輪廓一列的 UTF-8 BOM CSV。不要用運行中的資料庫檔。
 套件內有固定依賴與 Cargo Vendor；離線編譯不需要網路。不需要 Firebird 服務、帳號或密碼。不修改輸入、不覆蓋既有輸出。
 
-Windows 執行檔雙版本（0.23）：同一份原始碼、功能完全相同，只有 CRT 連結方式與檔案大小不同。
-- pos-fdb-stats-0.23-msvc.exe：動態 CRT 版。檔案較小，但電腦須已安裝 Microsoft Visual C++ 執行環境（VCRUNTIME140.dll），缺少時程式開不起來。
-- pos-fdb-stats-0.23-msvc-crt-static.exe：CRT 靜態版。檔案較大，但執行環境已包進 exe，真單一檔案、不依賴 VCRUNTIME140.dll；複製到其他電腦使用時建議選這個。
-兩種版本可在同一台電腦並存，選一種用即可，都不用安裝。
+Windows 執行檔四版本（0.24）：同一份原始碼、功能完全相同，只有 CPU 架構、CRT 連結方式與檔案大小不同。
+- pos-fdb-stats-0.24-msvc.exe：x64 動態 CRT 版。檔案較小，但電腦須已安裝 Microsoft Visual C++ 執行環境（VCRUNTIME140.dll），缺少時程式開不起來。
+- pos-fdb-stats-0.24-msvc-crt-static.exe：x64 CRT 靜態版。檔案較大，但執行環境已包進 exe，真單一檔案、不依賴 VCRUNTIME140.dll；多數 64 位元 Windows 電腦建議選這個，複製到其他電腦也能直接跑。
+- pos-fdb-stats-0.24-msvc-x86.exe：x86（32 位元）動態 CRT 版，給 32 位元 Windows，須有 Visual C++ 執行環境。
+- pos-fdb-stats-0.24-msvc-crt-static-x86.exe：x86 CRT 靜態版，給 32 位元 Windows，不依賴執行環境，建議 32 位元機器選這個。x86 版在 64 位元 Windows 也能跑，但優先用 x64 版。
+四種版本可在同一台電腦並存，選一種用即可，都不用安裝。
+相容性：Windows 10/11 已驗證；Windows 7 SP1 預期可用（exe 宣告 subsystem 6.01）但未實機驗證；Windows XP 不支援（現代 Rust/MSVC 工具鏈已放棄 XP）。
 
-0.23 變更（CSV 欄位與數值計算不變）：新增上述 CRT 靜態版，與原動態版同源同功能；
-0.22 的預設資料夾最新 .zip／.fdb 預選、原始 FDB 與壓縮一次 ZIP 直接讀取、巢狀 ZIP 明確錯誤，兩版行為相同。
+0.24 變更（CSV 欄位與數值計算不變）：新增 x86（32 位元）動態與 CRT 靜態兩版，與 x64 兩版同源同功能，共四版；
+0.23 的預設資料夾最新 .zip／.fdb 預選、原始 FDB 與壓縮一次 ZIP 直接讀取、巢狀 ZIP 明確錯誤，四版行為相同。
 
 備用 Windows 11（已安裝 Rust/Cargo 和 MSVC Build Tools）：
 1. 用 SHA-256 核對下載包，解壓到新的目錄。

@@ -10,41 +10,64 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Install stable Rust (MSVC target)
+      - name: Install stable Rust (MSVC targets)
         uses: dtolnay/rust-toolchain@stable
         with:
           toolchain: stable
-          targets: x86_64-pc-windows-msvc
+          targets: x86_64-pc-windows-msvc, i686-pc-windows-msvc
 
-      - name: cargo test
+      - name: cargo test (x64)
         run: cargo test --locked --target x86_64-pc-windows-msvc
 
-      - name: cargo build (release, MSVC, dynamic CRT)
+      - name: cargo build (x64, dynamic CRT)
+        shell: pwsh
+        env:
+          RUSTFLAGS: "-C link-arg=/SUBSYSTEM:WINDOWS,6.01"
         run: cargo build --release --locked --target x86_64-pc-windows-msvc
 
-      - name: Stage dynamic CRT exe
+      - name: Stage x64 dynamic CRT exe
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force dist | Out-Null
-          Copy-Item target/x86_64-pc-windows-msvc/release/pos-fdb-stats.exe dist/pos-fdb-stats-0.23-msvc.exe
+          Copy-Item target/x86_64-pc-windows-msvc/release/pos-fdb-stats.exe dist/pos-fdb-stats-0.24-msvc.exe
 
-      - name: cargo build (release, MSVC, CRT static)
+      - name: cargo build (x64, CRT static)
         shell: pwsh
         env:
-          RUSTFLAGS: "-C target-feature=+crt-static"
+          RUSTFLAGS: "-C target-feature=+crt-static -C link-arg=/SUBSYSTEM:WINDOWS,6.01"
         run: cargo build --release --locked --target x86_64-pc-windows-msvc
 
-      - name: Stage CRT-static exe
+      - name: Stage x64 CRT-static exe
         shell: pwsh
-        run: Copy-Item target/x86_64-pc-windows-msvc/release/pos-fdb-stats.exe dist/pos-fdb-stats-0.23-msvc-crt-static.exe
+        run: Copy-Item target/x86_64-pc-windows-msvc/release/pos-fdb-stats.exe dist/pos-fdb-stats-0.24-msvc-crt-static.exe
 
-      - name: --version smoke check on Windows (both variants)
+      - name: cargo build (x86, dynamic CRT)
+        shell: pwsh
+        env:
+          RUSTFLAGS: "-C link-arg=/SUBSYSTEM:WINDOWS,6.01"
+        run: cargo build --release --locked --target i686-pc-windows-msvc
+
+      - name: Stage x86 dynamic CRT exe
+        shell: pwsh
+        run: Copy-Item target/i686-pc-windows-msvc/release/pos-fdb-stats.exe dist/pos-fdb-stats-0.24-msvc-x86.exe
+
+      - name: cargo build (x86, CRT static)
+        shell: pwsh
+        env:
+          RUSTFLAGS: "-C target-feature=+crt-static -C link-arg=/SUBSYSTEM:WINDOWS,6.01"
+        run: cargo build --release --locked --target i686-pc-windows-msvc
+
+      - name: Stage x86 CRT-static exe
+        shell: pwsh
+        run: Copy-Item target/i686-pc-windows-msvc/release/pos-fdb-stats.exe dist/pos-fdb-stats-0.24-msvc-crt-static-x86.exe
+
+      - name: --version smoke check on Windows (all four variants)
         shell: pwsh
         run: |
-          foreach ($exe in @('.\dist\pos-fdb-stats-0.23-msvc.exe', '.\dist\pos-fdb-stats-0.23-msvc-crt-static.exe')) {
+          foreach ($exe in @('.\dist\pos-fdb-stats-0.24-msvc.exe', '.\dist\pos-fdb-stats-0.24-msvc-crt-static.exe', '.\dist\pos-fdb-stats-0.24-msvc-x86.exe', '.\dist\pos-fdb-stats-0.24-msvc-crt-static-x86.exe')) {
             $out = & $exe --version | Out-String
             Write-Output "$exe : $out"
-            if ($out -notmatch 'POS2000 FDB Stats 0\.23') { throw "--version output did not contain POS2000 FDB Stats 0.23 for ${exe}: [$out]" }
+            if ($out -notmatch 'POS2000 FDB Stats 0\.24') { throw "--version output did not contain POS2000 FDB Stats 0.24 for ${exe}: [$out]" }
           }
 
       - name: Upload exe artifacts
@@ -52,5 +75,7 @@ jobs:
         with:
           name: pos-fdb-stats-msvc
           path: |
-            dist/pos-fdb-stats-0.23-msvc.exe
-            dist/pos-fdb-stats-0.23-msvc-crt-static.exe
+            dist/pos-fdb-stats-0.24-msvc.exe
+            dist/pos-fdb-stats-0.24-msvc-crt-static.exe
+            dist/pos-fdb-stats-0.24-msvc-x86.exe
+            dist/pos-fdb-stats-0.24-msvc-crt-static-x86.exe
