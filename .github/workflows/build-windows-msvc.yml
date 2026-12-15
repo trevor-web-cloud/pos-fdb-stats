@@ -29,7 +29,7 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force dist | Out-Null
-          Copy-Item target/x86_64-pc-windows-msvc/release/pos-fdb-stats.exe dist/pos-fdb-stats-0.24.1-msvc.exe
+          Copy-Item target/x86_64-pc-windows-msvc/release/pos-fdb-stats.exe dist/pos-fdb-stats-0.24.2-msvc.exe
 
       - name: cargo build (x64, CRT static)
         shell: pwsh
@@ -39,7 +39,7 @@ jobs:
 
       - name: Stage x64 CRT-static exe
         shell: pwsh
-        run: Copy-Item target/x86_64-pc-windows-msvc/release/pos-fdb-stats.exe dist/pos-fdb-stats-0.24.1-msvc-crt-static.exe
+        run: Copy-Item target/x86_64-pc-windows-msvc/release/pos-fdb-stats.exe dist/pos-fdb-stats-0.24.2-msvc-crt-static.exe
 
       - name: cargo build (x86, dynamic CRT)
         shell: pwsh
@@ -49,7 +49,7 @@ jobs:
 
       - name: Stage x86 dynamic CRT exe
         shell: pwsh
-        run: Copy-Item target/i686-pc-windows-msvc/release/pos-fdb-stats.exe dist/pos-fdb-stats-0.24.1-msvc-x86.exe
+        run: Copy-Item target/i686-pc-windows-msvc/release/pos-fdb-stats.exe dist/pos-fdb-stats-0.24.2-msvc-x86.exe
 
       - name: cargo build (x86, CRT static)
         shell: pwsh
@@ -59,7 +59,7 @@ jobs:
 
       - name: Stage x86 CRT-static exe
         shell: pwsh
-        run: Copy-Item target/i686-pc-windows-msvc/release/pos-fdb-stats.exe dist/pos-fdb-stats-0.24.1-msvc-crt-static-x86.exe
+        run: Copy-Item target/i686-pc-windows-msvc/release/pos-fdb-stats.exe dist/pos-fdb-stats-0.24.2-msvc-crt-static-x86.exe
 
       - name: Install nightly Rust with rust-src (Win7 tier-3 targets)
         shell: pwsh
@@ -73,7 +73,7 @@ jobs:
 
       - name: Stage Win7 x86 CRT-static exe
         shell: pwsh
-        run: Copy-Item target/i686-win7-windows-msvc/release/pos-fdb-stats.exe dist/pos-fdb-stats-0.24.1-msvc-crt-static-win7-x86.exe
+        run: Copy-Item target/i686-win7-windows-msvc/release/pos-fdb-stats.exe dist/pos-fdb-stats-0.24.2-msvc-crt-static-win7-x86.exe
 
       - name: cargo build (Win7 x64, CRT static, nightly build-std)
         shell: pwsh
@@ -83,15 +83,15 @@ jobs:
 
       - name: Stage Win7 x64 CRT-static exe
         shell: pwsh
-        run: Copy-Item target/x86_64-win7-windows-msvc/release/pos-fdb-stats.exe dist/pos-fdb-stats-0.24.1-msvc-crt-static-win7.exe
+        run: Copy-Item target/x86_64-win7-windows-msvc/release/pos-fdb-stats.exe dist/pos-fdb-stats-0.24.2-msvc-crt-static-win7.exe
 
       - name: --version smoke check on Windows (all six variants)
         shell: pwsh
         run: |
-          foreach ($exe in @('.\dist\pos-fdb-stats-0.24.1-msvc.exe', '.\dist\pos-fdb-stats-0.24.1-msvc-crt-static.exe', '.\dist\pos-fdb-stats-0.24.1-msvc-x86.exe', '.\dist\pos-fdb-stats-0.24.1-msvc-crt-static-x86.exe', '.\dist\pos-fdb-stats-0.24.1-msvc-crt-static-win7-x86.exe', '.\dist\pos-fdb-stats-0.24.1-msvc-crt-static-win7.exe')) {
+          foreach ($exe in @('.\dist\pos-fdb-stats-0.24.2-msvc.exe', '.\dist\pos-fdb-stats-0.24.2-msvc-crt-static.exe', '.\dist\pos-fdb-stats-0.24.2-msvc-x86.exe', '.\dist\pos-fdb-stats-0.24.2-msvc-crt-static-x86.exe', '.\dist\pos-fdb-stats-0.24.2-msvc-crt-static-win7-x86.exe', '.\dist\pos-fdb-stats-0.24.2-msvc-crt-static-win7.exe')) {
             $out = & $exe --version | Out-String
             Write-Output "$exe : $out"
-            if ($out -notmatch 'POS2000 FDB Stats 0\.24\.1') { throw "--version output did not contain POS2000 FDB Stats 0.24.1 for ${exe}: [$out]" }
+            if ($out -notmatch 'POS2000 FDB Stats 0\.24\.2') { throw "--version output did not contain POS2000 FDB Stats 0.24.2 for ${exe}: [$out]" }
           }
 
       - name: Upload exe artifacts
@@ -99,9 +99,9 @@ jobs:
         with:
           name: pos-fdb-stats-msvc
           path: |
-            dist/pos-fdb-stats-0.24.1-msvc.exe
-            dist/pos-fdb-stats-0.24.1-msvc-crt-static.exe
-            dist/pos-fdb-stats-0.24.1-msvc-x86.exe
-            dist/pos-fdb-stats-0.24.1-msvc-crt-static-x86.exe
-            dist/pos-fdb-stats-0.24.1-msvc-crt-static-win7-x86.exe
-            dist/pos-fdb-stats-0.24.1-msvc-crt-static-win7.exe
+            dist/pos-fdb-stats-0.24.2-msvc.exe
+            dist/pos-fdb-stats-0.24.2-msvc-crt-static.exe
+            dist/pos-fdb-stats-0.24.2-msvc-x86.exe
+            dist/pos-fdb-stats-0.24.2-msvc-crt-static-x86.exe
+            dist/pos-fdb-stats-0.24.2-msvc-crt-static-win7-x86.exe
+            dist/pos-fdb-stats-0.24.2-msvc-crt-static-win7.exe

@@ -34,6 +34,9 @@ Four Windows MSVC build variants from the same source, no functional change from
 Compatibility: Windows 10/11 verified; Windows 7/XP not supported (Rust std statically imports Win8/10 APIs WaitOnAddress/GetSystemTimePreciseAsFileTime/ProcessPrng, verified in the 0.24 exe import strings 2026-12-14; subsystem 6.01 declaration does not make it run on Win7).
 Not yet verified: x86 variants' GUI has not been clicked through on real Windows hardware.
 
-POS2000 0.24.1 / Cargo 0.24.1
-Added Windows 7 legacy CRT-static variants (pos-fdb-stats-0.24.1-msvc-crt-static-win7-x86.exe via i686-win7-windows-msvc, pos-fdb-stats-0.24.1-msvc-crt-static-win7.exe via x86_64-win7-windows-msvc; nightly Rust, -Z build-std=std, rust-src) alongside the four regular Windows 10/11 variants, same source/features, parser/CSV/calculations unchanged. Regular builds cannot start on Windows 7 (Rust std imports WaitOnAddress/GetSystemTimePreciseAsFileTime/ProcessPrng; user real-device entry-point errors 2026-12-15). Win7 variant import tables verified free of those APIs (see release notes). Windows XP not supported.
+POS2000 0.24.2 / Cargo 0.24.2
+Added Windows 7 legacy CRT-static variants (pos-fdb-stats-0.24.2-msvc-crt-static-win7-x86.exe via i686-win7-windows-msvc, pos-fdb-stats-0.24.2-msvc-crt-static-win7.exe via x86_64-win7-windows-msvc; nightly Rust, -Z build-std=std, rust-src) alongside the four regular Windows 10/11 variants, same source/features, parser/CSV/calculations unchanged. Regular builds cannot start on Windows 7 (Rust std imports WaitOnAddress/GetSystemTimePreciseAsFileTime/ProcessPrng; user real-device entry-point errors 2026-12-15). Win7 variant import tables verified free of those APIs (see release notes). Windows XP not supported.
 Not yet verified: Win7 variants on real Windows 7 hardware (pending user confirmation).
+
+POS2000 0.24.2 chart IE11 compatibility
+Chart HTML JavaScript rewritten to ES5 and CSS to IE11-safe layout after user real-device photo 2026-12-15 showed blank chart in IE11 11.0.9600 on Windows 7 (ES6 syntax parse failure). Regression test chart_html_is_ie11_safe_es5 guards against ES6 tokens. Not yet verified: chart rendering in real IE11 (pending user confirmation).

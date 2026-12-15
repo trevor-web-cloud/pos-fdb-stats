@@ -992,4 +992,12 @@ mod tests{
     assert_eq!((db.profiles.len(),db.omitted),(0,1));
     assert_eq!(db.omit_reasons.profile_format,1);
  }
+ #[test] fn chart_html_is_ie11_safe_es5(){
+    // The chart must render in Internet Explorer 11 on the Win7
+    // machine: ES6 syntax kills the whole script at parse time.
+    let html=include_str!("chart.html");
+    for token in ["=>","const ","let ","Object.entries","Object.hasOwn","replaceChildren","onpointer","clamp(","display:grid","display:flex","focus-visible"]{
+        assert!(!html.contains(token),"chart.html contains IE11-incompatible token: {token}");
+    }
+ }
 }
