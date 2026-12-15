@@ -1,4 +1,4 @@
-# POS2000 FDB Backup Statistics Exporter 0.24 (Rust)
+# POS2000 FDB Backup Statistics Exporter 0.24.1 (Rust)
 
 A narrow, read-only exporter for POS2000 Firebird backups. It parses a
 completed, unchanging backup file directly — no Firebird service, account,
@@ -13,27 +13,32 @@ existing output.
 - Dependencies are pinned and vendored in the source release; an offline
   build needs no network.
 
-## Windows exe variants (0.24): x64/x86, dynamic CRT and CRT-static
+## Windows exe variants (0.24.1): x64/x86, dynamic CRT, CRT-static, Win7 legacy
 
-Version 0.24 ships the same program in four MSVC build variants. The
+Version 0.24.1 ships the same program in six MSVC build variants. The
 source code, features, CSV columns, and calculations are identical; only
 the CPU architecture, the C runtime (CRT) linkage, and the file size
 differ:
 
 | File | Architecture | CRT | Needs Visual C++ runtime? |
 | --- | --- | --- | --- |
-| `pos-fdb-stats-0.24-msvc.exe` | x64 (64-bit Windows) | dynamic | yes (`VCRUNTIME140.dll`) |
-| `pos-fdb-stats-0.24-msvc-crt-static.exe` | x64 (64-bit Windows) | static, built in | no |
-| `pos-fdb-stats-0.24-msvc-x86.exe` | x86 (32-bit Windows) | dynamic | yes (`VCRUNTIME140.dll`) |
-| `pos-fdb-stats-0.24-msvc-crt-static-x86.exe` | x86 (32-bit Windows) | static, built in | no |
+| `pos-fdb-stats-0.24.1-msvc.exe` | x64 (64-bit Windows) | dynamic | yes (`VCRUNTIME140.dll`) |
+| `pos-fdb-stats-0.24.1-msvc-crt-static.exe` | x64 (64-bit Windows) | static, built in | no |
+| `pos-fdb-stats-0.24.1-msvc-x86.exe` | x86 (32-bit Windows) | dynamic | yes (`VCRUNTIME140.dll`) |
+| `pos-fdb-stats-0.24.1-msvc-crt-static-x86.exe` | x86 (32-bit Windows) | static, built in | no |
+| `pos-fdb-stats-0.24.1-msvc-crt-static-win7-x86.exe` | x86, Windows 7 legacy | static, built in | no |
+| `pos-fdb-stats-0.24.1-msvc-crt-static-win7.exe` | x64, Windows 7 legacy | static, built in | no |
 
 How to choose:
 
 - Most PCs (64-bit Windows): use
-  `pos-fdb-stats-0.24-msvc-crt-static.exe` — a true single file with no
+  `pos-fdb-stats-0.24.1-msvc-crt-static.exe` — a true single file with no
   `VCRUNTIME140.dll` dependency, so it runs when copied to other PCs
   whose installed runtimes are unknown.
-- 32-bit Windows: use `pos-fdb-stats-0.24-msvc-crt-static-x86.exe`.
+- 32-bit Windows 10/11: use `pos-fdb-stats-0.24.1-msvc-crt-static-x86.exe`.
+- Windows 7: use the `win7` legacy build for your architecture
+  (`-win7-x86` for 32-bit, `-win7` for 64-bit). The four regular builds
+  cannot start on Windows 7 (see Compatibility below).
   The x86 builds also run on 64-bit Windows, but the x64 build is
   preferred there.
 - The dynamic CRT builds are smaller, but the PC must already have the
@@ -43,12 +48,14 @@ How to choose:
 All variants can coexist on the same PC. Pick one; there is no need to
 install anything for any of them.
 
-Compatibility: Windows 10/11 are verified (CI runner execution plus
-real-device acceptance of earlier versions). Windows 7 and Windows XP
-are not supported: the modern Rust standard library statically imports
-Windows 8/10 APIs (WaitOnAddress, GetSystemTimePreciseAsFileTime,
-ProcessPrng), so the executables cannot start on Windows 7 even though
-they declare subsystem version 6.01.
+Compatibility: Windows 10/11 are verified for the four regular builds
+(CI runner execution plus real-device acceptance of earlier versions).
+Those builds cannot start on Windows 7: the modern Rust standard
+library statically imports Windows 8/10 APIs (WaitOnAddress,
+GetSystemTimePreciseAsFileTime, ProcessPrng). The two `win7` legacy
+builds are compiled for the Rust `*-win7-windows-msvc` targets and
+their import tables were verified to contain none of those APIs;
+real Windows 7 confirmation is pending. Windows XP is not supported.
 
 ## Quick start (spare Windows 11 with Rust/Cargo and MSVC Build Tools)
 
@@ -237,6 +244,15 @@ verified on real Windows 11 hardware on 2026-12-11 (all passed).
   / a ZIP containing exactly one `.fdb`.
 - `DefaultFolder` config format is unchanged; 0.21 config files keep
   working. Parser, CSV columns, and calculations are unchanged.
+
+## What changed in 0.24.1 (CSV columns and calculations unchanged)
+
+- Added Windows 7 legacy CRT-static builds (x86 and x64) using the
+  Rust `i686-win7-windows-msvc` / `x86_64-win7-windows-msvc` targets
+  (nightly, `-Z build-std`). Same source and features; import tables
+  verified free of Windows 8/10-only APIs. The four regular builds are
+  unchanged in behaviour and still require Windows 10/11.
+- No functional change from 0.24.
 
 ## What changed in 0.24 (CSV columns and calculations unchanged)
 

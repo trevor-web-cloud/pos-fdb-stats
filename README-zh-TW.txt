@@ -1,18 +1,21 @@
-POS2000｜FDB 備份統計匯出器 0.24（Rust）
+POS2000｜FDB 備份統計匯出器 0.24.1（Rust）
 ================================================
-畫面與發行檔標示 0.24；Cargo 套件版本為 0.24.0（完整三段版號），兩者是同一版。
+畫面與發行檔標示 0.24.1；Cargo 套件版本為 0.24.1，兩者是同一版。
 輸入：完整、已停止變動的備份 .fdb、只含一份 .fdb 的 ZIP，或資料夾（本機或 SMB UNC，自動讀取其中最新一個 ZIP 或 FDB 備份）。
 輸出：一條 ProcessID 3 輪廓一列的 UTF-8 BOM CSV。不要用運行中的資料庫檔。
 套件內有固定依賴與 Cargo Vendor；離線編譯不需要網路。不需要 Firebird 服務、帳號或密碼。不修改輸入、不覆蓋既有輸出。
 
-Windows 執行檔四版本（0.24）：同一份原始碼、功能完全相同，只有 CPU 架構、CRT 連結方式與檔案大小不同。
-- pos-fdb-stats-0.24-msvc.exe：x64 動態 CRT 版。檔案較小，但電腦須已安裝 Microsoft Visual C++ 執行環境（VCRUNTIME140.dll），缺少時程式開不起來。
-- pos-fdb-stats-0.24-msvc-crt-static.exe：x64 CRT 靜態版。檔案較大，但執行環境已包進 exe，真單一檔案、不依賴 VCRUNTIME140.dll；多數 64 位元 Windows 電腦建議選這個，複製到其他電腦也能直接跑。
-- pos-fdb-stats-0.24-msvc-x86.exe：x86（32 位元）動態 CRT 版，給 32 位元 Windows，須有 Visual C++ 執行環境。
-- pos-fdb-stats-0.24-msvc-crt-static-x86.exe：x86 CRT 靜態版，給 32 位元 Windows，不依賴執行環境，建議 32 位元機器選這個。x86 版在 64 位元 Windows 也能跑，但優先用 x64 版。
-四種版本可在同一台電腦並存，選一種用即可，都不用安裝。
-相容性：Windows 10/11 已驗證；Windows 7／XP 不支援（Rust 標準函式庫靜態匯入 Win8/10 API：WaitOnAddress、GetSystemTimePreciseAsFileTime、ProcessPrng，宣告 subsystem 6.01 也無法在 Win7 啟動）。
+Windows 執行檔六版本（0.24.1）：同一份原始碼、功能完全相同，只有 CPU 架構、CRT 連結方式、目標系統與檔案大小不同。
+- pos-fdb-stats-0.24.1-msvc.exe：x64 動態 CRT 版。檔案較小，但電腦須已安裝 Microsoft Visual C++ 執行環境（VCRUNTIME140.dll），缺少時程式開不起來。
+- pos-fdb-stats-0.24.1-msvc-crt-static.exe：x64 CRT 靜態版。檔案較大，但執行環境已包進 exe，真單一檔案、不依賴 VCRUNTIME140.dll；多數 64 位元 Windows 電腦建議選這個，複製到其他電腦也能直接跑。
+- pos-fdb-stats-0.24.1-msvc-x86.exe：x86（32 位元）動態 CRT 版，給 32 位元 Windows，須有 Visual C++ 執行環境。
+- pos-fdb-stats-0.24.1-msvc-crt-static-x86.exe：x86 CRT 靜態版，給 32 位元 Windows 10/11，不依賴執行環境。x86 版在 64 位元 Windows 也能跑，但優先用 x64 版。
+- pos-fdb-stats-0.24.1-msvc-crt-static-win7-x86.exe：Windows 7 專用 x86 CRT 靜態版，32 位元 Win7 選這個。
+- pos-fdb-stats-0.24.1-msvc-crt-static-win7.exe：Windows 7 專用 x64 CRT 靜態版，64 位元 Win7 選這個。
+六種版本可在同一台電腦並存，選一種用即可，都不用安裝。
+相容性：Windows 10/11 已驗證（四個一般版）；一般版在 Win7 無法啟動（Rust 標準函式庫靜態匯入 Win8/10 API），Win7 請用 win7 專用版（匯入表已驗證無 Win8/10 專屬函式，待實機確認）；Windows XP 不支援。
 
+0.24.1 變更（CSV 欄位與數值計算不變）：新增 Windows 7 專用 CRT 靜態 x86／x64 兩版，功能與一般版相同。
 0.24 變更（CSV 欄位與數值計算不變）：新增 x86（32 位元）動態與 CRT 靜態兩版，與 x64 兩版同源同功能，共四版；
 0.23 的預設資料夾最新 .zip／.fdb 預選、原始 FDB 與壓縮一次 ZIP 直接讀取、巢狀 ZIP 明確錯誤，四版行為相同。
 
